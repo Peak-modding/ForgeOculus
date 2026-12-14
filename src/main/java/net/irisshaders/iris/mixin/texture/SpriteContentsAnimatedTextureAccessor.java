@@ -9,7 +9,7 @@ import java.util.List;
 
 @Mixin(SpriteContents.AnimatedTexture.class)
 public interface SpriteContentsAnimatedTextureAccessor {
-	@Accessor(value = "frames", remap = false)
+	@Accessor("frames")
 	List<SpriteContents.FrameInfo> getFrames();
 
 	@Invoker("uploadFrame")

@@ -10,5 +10,6 @@ import java.util.SequencedMap;
 
 @Mixin(MultiBufferSource.BufferSource.class)
 public interface BufferSourceAccessor {
-	@Accessor(remap = false)	SequencedMap<RenderType, ByteBufferBuilder> getFixedBuffers();
+	@Accessor
+	SequencedMap<RenderType, ByteBufferBuilder> getFixedBuffers();
 }

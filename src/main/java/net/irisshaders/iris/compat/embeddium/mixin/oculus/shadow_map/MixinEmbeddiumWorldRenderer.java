@@ -42,8 +42,27 @@ public abstract class MixinEmbeddiumWorldRenderer {
 
             renderLightsOnly = lightsOnly;
 
-            ((EmbeddiumWorldRendererAssessor) EmbeddiumWorldRenderer.instance()).invokeRenderBlockEntities(modelView, Minecraft.getInstance().renderBuffers(), Long2ObjectMaps.emptyMap(), tickDelta, bufferSource, cameraX, cameraY, cameraZ, Minecraft.getInstance().getBlockEntityRenderDispatcher());
-            ((EmbeddiumWorldRendererAssessor) EmbeddiumWorldRenderer.instance()).invokeRenderGlobalBlockEntities(modelView, Minecraft.getInstance().renderBuffers(), Long2ObjectMaps.emptyMap(), tickDelta, bufferSource, cameraX, cameraY, cameraZ, Minecraft.getInstance().getBlockEntityRenderDispatcher());
+            ((EmbeddiumWorldRendererAssessor) EmbeddiumWorldRenderer.instance())
+                    .invokeRenderBlockEntities(
+                            modelView,
+                            bufferSource,
+                            Long2ObjectMaps.emptyMap(),
+                            tickDelta,
+                            bufferSource.bufferSource(),
+                            cameraX, cameraY, cameraZ,
+                            Minecraft.getInstance().getBlockEntityRenderDispatcher()
+                    );
+
+            ((EmbeddiumWorldRendererAssessor) EmbeddiumWorldRenderer.instance())
+                    .invokeRenderGlobalBlockEntities(
+                            modelView,
+                            bufferSource,
+                            Long2ObjectMaps.emptyMap(),
+                            tickDelta,
+                            bufferSource.bufferSource(),
+                            cameraX, cameraY, cameraZ,
+                            Minecraft.getInstance().getBlockEntityRenderDispatcher()
+                    );
 
             renderLightsOnly = false;
 

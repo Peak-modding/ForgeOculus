@@ -1,383 +1,186 @@
 package net.irisshaders.iris.pipeline.transform.transformer;
 
-import io.github.douira.glsl_transformer.ast.node.Identifier;
-import io.github.douira.glsl_transformer.ast.node.TranslationUnit;
-import io.github.douira.glsl_transformer.ast.node.declaration.DeclarationMember;
-import io.github.douira.glsl_transformer.ast.node.declaration.TypeAndInitDeclaration;
-import io.github.douira.glsl_transformer.ast.node.expression.LiteralExpression;
-import io.github.douira.glsl_transformer.ast.node.external_declaration.DeclarationExternalDeclaration;
-import io.github.douira.glsl_transformer.ast.node.external_declaration.ExternalDeclaration;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.LayoutQualifier;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.NamedLayoutQualifierPart;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.StorageQualifier;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.StorageQualifier.StorageType;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.TypeQualifier;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.TypeQualifierPart;
-import io.github.douira.glsl_transformer.ast.node.type.specifier.BuiltinNumericTypeSpecifier;
-import io.github.douira.glsl_transformer.ast.node.type.specifier.TypeSpecifier;
-import io.github.douira.glsl_transformer.ast.query.Root;
-import io.github.douira.glsl_transformer.ast.query.match.Matcher;
-import io.github.douira.glsl_transformer.ast.transform.ASTInjectionPoint;
-import io.github.douira.glsl_transformer.ast.transform.ASTParser;
-import io.github.douira.glsl_transformer.ast.transform.Template;
-import io.github.douira.glsl_transformer.parser.ParseShape;
-import io.github.douira.glsl_transformer.util.Type;
-import it.unimi.dsi.fastutil.objects.Object2IntArrayMap;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.shader.ShaderType;
 import net.irisshaders.iris.pipeline.transform.PatchShaderType;
+import net.irisshaders.iris.pipeline.transform.ShaderUnit;
 import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.taumc.glsl.grammar.GLSLLexer;
+import org.taumc.glsl.grammar.GLSLParser;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
+import java.util.Set;
+import java.util.regex.Pattern;
 
+/**
+ * Explicit locations for the stage interfaces (Vulkan conformance).
+ *
+ * Port of the douira-based LayoutTransformer onto TauMC. Only runs when
+ * IrisLimits.VK_CONFORMANCE is set, so it is inactive in the OpenGL build.
+ *
+ * Declarations are read from the TauMC tree rather than the source text, because
+ * earlier passes have already renamed attribute / varying to in / out and injected
+ * declarations that exist only in the tree.
+ *
+ * Per stage, every non-layout "out" gets the next location, in source order, and
+ * the name-to-location map is handed to the next stage, whose matching "in"
+ * declarations get the same location.
+ */
 public class LayoutTransformer {
 	private static final Logger LOGGER = LogManager.getLogger(LayoutTransformer.class);
 
-	private static final ShaderType[] pipeline = {ShaderType.VERTEX, ShaderType.TESSELATION_CONTROL, ShaderType.TESSELATION_EVAL, ShaderType.GEOMETRY, ShaderType.FRAGMENT};
-	private static final Matcher<ExternalDeclaration> outDeclarationMatcher = new DeclarationMatcher(
-		StorageType.OUT);
-	private static final Matcher<ExternalDeclaration> inDeclarationMatcher = new DeclarationMatcher(
-		StorageType.IN);
-	private static final Matcher<ExternalDeclaration> nonLayoutOutDeclarationMatcher = new Matcher<>(
-		"out float name;",
-		ParseShape.EXTERNAL_DECLARATION) {
-		{
-			markClassWildcard("qualifier", pattern.getRoot().nodeIndex.getUnique(TypeQualifier.class));
-			markClassWildcard("type", pattern.getRoot().nodeIndex.getUnique(BuiltinNumericTypeSpecifier.class));
-			markClassWildcard("name*",
-				pattern.getRoot().identifierIndex.getUnique("name").getAncestor(DeclarationMember.class));
-		}
-
-		@Override
-		public boolean matchesExtract(ExternalDeclaration tree) {
-			boolean result = super.matchesExtract(tree);
-			if (!result) {
-				return false;
-			}
-
-			// look for an out qualifier but no layout qualifier
-			TypeQualifier qualifier = getNodeMatch("qualifier", TypeQualifier.class);
-			var hasOutQualifier = false;
-			for (TypeQualifierPart part : qualifier.getParts()) {
-				if (part instanceof StorageQualifier storageQualifier) {
-					if (storageQualifier.storageType == StorageType.OUT) {
-						hasOutQualifier = true;
-					}
-				} else if (part instanceof LayoutQualifier) {
-					return false;
-				}
-			}
-			return hasOutQualifier;
-		}
+	private static final ShaderType[] PIPELINE = {
+			ShaderType.VERTEX, ShaderType.TESSELATION_CONTROL, ShaderType.TESSELATION_EVAL,
+			ShaderType.GEOMETRY, ShaderType.FRAGMENT
 	};
-	private static final Matcher<ExternalDeclaration> nonLayoutInDeclarationMatcher = new Matcher<>(
-		"in float name;",
-		ParseShape.EXTERNAL_DECLARATION) {
-		{
-			markClassWildcard("qualifier", pattern.getRoot().nodeIndex.getUnique(TypeQualifier.class));
-			markClassWildcard("type", pattern.getRoot().nodeIndex.getUnique(BuiltinNumericTypeSpecifier.class));
-			markClassWildcard("name*",
-				pattern.getRoot().identifierIndex.getUnique("name").getAncestor(DeclarationMember.class));
-		}
 
-		@Override
-		public boolean matchesExtract(ExternalDeclaration tree) {
-			boolean result = super.matchesExtract(tree);
-			if (!result) {
-				return false;
-			}
+	// The builtin numeric types the douira matcher accepted; struct and array types are left alone
+	private static final Pattern BUILTIN_NUMERIC = Pattern.compile(
+			"float|double|int|uint|bool|[iubd]?vec[234]|mat[234](?:x[234])?");
 
-			// look for an out qualifier but no layout qualifier
-			TypeQualifier qualifier = getNodeMatch("qualifier", TypeQualifier.class);
-			var hasOutQualifier = false;
-			for (TypeQualifierPart part : qualifier.getParts()) {
-				if (part instanceof StorageQualifier storageQualifier) {
-					if (storageQualifier.storageType == StorageType.IN) {
-						hasOutQualifier = true;
-					}
-				} else if (part instanceof LayoutQualifier) {
-					return false;
-				}
-			}
-			return hasOutQualifier;
-		}
-	};
-	private static final Template<ExternalDeclaration> layoutedOutDeclarationTemplate = Template
-		.withExternalDeclaration("out __type __name;");
-	private static final Template<ExternalDeclaration> layoutedInDeclarationTemplate = Template
-		.withExternalDeclaration("in __type __name;");
-	private static final String attachTargetPrefix = "outColor";
-	private static final List<String> reservedWords = List.of("texture");
-
-	static {
-		layoutedOutDeclarationTemplate.markLocalReplacement(
-			layoutedOutDeclarationTemplate.getSourceRoot().nodeIndex.getOne(TypeQualifier.class));
-		layoutedOutDeclarationTemplate.markLocalReplacement("__type", TypeSpecifier.class);
-		layoutedOutDeclarationTemplate.markLocalReplacement("__name", DeclarationMember.class);
-		layoutedInDeclarationTemplate.markLocalReplacement(
-			layoutedInDeclarationTemplate.getSourceRoot().nodeIndex.getOne(TypeQualifier.class));
-		layoutedInDeclarationTemplate.markLocalReplacement("__type", TypeSpecifier.class);
-		layoutedInDeclarationTemplate.markLocalReplacement("__name", DeclarationMember.class);
+	private record Declaration(List<String> names, String prefix, String type, int order) {
 	}
 
-	private static StorageQualifier getConstQualifier(TypeQualifier qualifier) {
-		if (qualifier == null) {
-			return null;
-		}
-		for (TypeQualifierPart constQualifier : qualifier.getChildren()) {
-			if (constQualifier instanceof StorageQualifier storageQualifier) {
-				if (storageQualifier.storageType == StorageType.CONST) {
-					return storageQualifier;
-				}
-			}
-		}
-		return null;
-	}
-
-	private static TypeQualifier makeQualifierOut(TypeQualifier typeQualifier) {
-		for (TypeQualifierPart qualifierPart : typeQualifier.getParts()) {
-			if (qualifierPart instanceof StorageQualifier storageQualifier) {
-				if (storageQualifier.storageType == StorageType.IN) {
-					storageQualifier.storageType = StorageType.OUT;
-				}
-			}
-		}
-		return typeQualifier;
-	}
-
-	// does transformations that require cross-shader type data
-	public static void transformGrouped(
-		ASTParser t,
-		Map<PatchShaderType, TranslationUnit> trees,
-		Parameters parameters) {
-		/*
-		  find attributes that are declared as "in" in geometry or fragment but not
-		  declared as "out" in the previous stage. The missing "out" declarations for
-		  these attributes are added and initialized.
-
-		  It doesn't bother with array specifiers because they are only legal in
-		  geometry shaders, but then also only as an in declaration. The out
-		  declaration in the vertex shader is still just a single value. Missing out
-		  declarations in the geometry shader are also just normal.
-
-		  TODO:
-		  - fix issues where Iris' own declarations are detected and patched like
-		  iris_FogFragCoord if there are geometry shaders present
-		  - improved geometry shader support? They use funky declarations
-		 */
-		ShaderType prevType = null;
-		final AtomicReference<Object2IntMap<String>> lastMap = new AtomicReference<>();
-		for (ShaderType type : pipeline) {
-			PatchShaderType[] patchTypes = PatchShaderType.fromGlShaderType(type);
-
-			// check if the patch types have sources and continue if not
-			boolean hasAny = false;
-			for (PatchShaderType currentType : patchTypes) {
-				if (trees.get(currentType) != null) {
-					hasAny = true;
-				}
-			}
-
-			if (!hasAny) {
+	// does transformations that require cross-stage type data
+	public static void transformGrouped(Map<PatchShaderType, ShaderUnit> units, Parameters parameters) {
+		Map<String, Integer> lastMap = null;
+		for (ShaderType type : PIPELINE) {
+			ShaderUnit current = units.get(PatchShaderType.fromGlShaderType(type)[0]);
+			if (current == null) {
 				continue;
 			}
 
-
-			TranslationUnit currentTree = trees.get(patchTypes[0]);
-			if (currentTree == null) {
-				continue;
+			if (lastMap != null) {
+				transformIn(lastMap, current);
 			}
-			Root currentRoot = currentTree.getRoot();
-
-
-			currentRoot.indexBuildSession((root) -> {
-				if (root != null) {
-					if (lastMap.get() != null) {
-						transformIn(lastMap.get(), t, currentTree, root, parameters);
-					}
-
-					lastMap.set(transformOut(t, currentTree, root, parameters));
-				}
-			});
-
+			lastMap = transformOut(current);
 		}
 	}
 
-	public static Object2IntMap<String> transformOut(ASTParser t, TranslationUnit tree, Root root, Parameters parameters) {
-		// do layout attachment (attaches a location(layout = 4) to the out declaration
-		// outColor4 for example)
-
-		// iterate the declarations
-		ArrayList<NewDeclarationData> newDeclarationData = new ArrayList<>();
+	/**
+	 * Gives every non-layout out declaration a location, in source order.
+	 *
+	 * @return the name to location map, for the next stage's in declarations
+	 */
+	public static Map<String, Integer> transformOut(ShaderUnit unit) {
+		Map<String, Integer> map = new LinkedHashMap<>();
 		int location = 0;
 
-		Object2IntMap<String> map = new Object2IntArrayMap<>();
-		ArrayList<ExternalDeclaration> declarationsToRemove = new ArrayList<>();
-		for (DeclarationExternalDeclaration declaration : root.nodeIndex.get(DeclarationExternalDeclaration.class)) {
-			if (!nonLayoutOutDeclarationMatcher.matchesExtract(declaration)) {
-				continue;
-			}
-
-			// find the matching outColor members
-			List<DeclarationMember> members = nonLayoutOutDeclarationMatcher
-				.getNodeMatch("name*", DeclarationMember.class)
-				.getAncestor(TypeAndInitDeclaration.class)
-				.getMembers();
-			TypeQualifier typeQualifier = nonLayoutOutDeclarationMatcher.getNodeMatch("qualifier", TypeQualifier.class);
-			BuiltinNumericTypeSpecifier typeSpecifier = nonLayoutOutDeclarationMatcher.getNodeMatch("type",
-				BuiltinNumericTypeSpecifier.class);
-			int addedDeclarations = 0;
-			for (DeclarationMember member : members) {
-				String name = member.getName().getName();
-
+		for (Declaration declaration : findDeclarations(unit, GLSLLexer.OUT)) {
+			for (String name : declaration.names()) {
 				map.put(name, location);
+				LOGGER.debug("Assigning out location {} to {}", location, name);
 
-				Iris.logger.warn("Found a declaration named " + name);
-				newDeclarationData.add(new NewDeclarationData(typeQualifier, typeSpecifier, member, location++, name));
-				addedDeclarations++;
-			}
-
-			// if the member list is now empty, remove the declaration
-			if (addedDeclarations == members.size()) {
-				declarationsToRemove.add(declaration);
+				unit.t.removeVariable(name);
+				unit.declare(layoutDeclaration(location, declaration, "out", name));
+				location++;
 			}
 		}
-		tree.getChildren().removeAll(declarationsToRemove);
-		for (ExternalDeclaration declaration : declarationsToRemove) {
-			declaration.detachParent();
-		}
-
-		// generate new declarations with layout qualifiers for each outColor member
-		ArrayList<ExternalDeclaration> newDeclarations = new ArrayList<>();
-
-		// Note: since everything is wrapped in a big Root.indexBuildSession, we don't
-		// need to do it manually here
-		for (NewDeclarationData data : newDeclarationData) {
-			DeclarationMember member = data.member;
-			member.detach();
-			TypeQualifier newQualifier = data.qualifier.cloneInto(root);
-			newQualifier.getChildren()
-				.add(0, new LayoutQualifier(Stream.of(new NamedLayoutQualifierPart(
-					new Identifier("location"),
-					new LiteralExpression(Type.INT32, data.location)))));
-			ExternalDeclaration newDeclaration = layoutedOutDeclarationTemplate.getInstanceFor(root,
-				newQualifier,
-				data.type.cloneInto(root),
-				member);
-			newDeclarations.add(newDeclaration);
-		}
-		tree.injectNodes(ASTInjectionPoint.BEFORE_DECLARATIONS, newDeclarations);
-
 		return map;
 	}
 
-	public static void transformIn(Object2IntMap<String> map, ASTParser t, TranslationUnit tree, Root root, Parameters parameters) {
-		// do layout attachment (attaches a location(layout = 4) to the out declaration
-		// outColor4 for example)
-
-		// iterate the declarations
-		ArrayList<NewDeclarationData> newDeclarationData = new ArrayList<>();
-
-		ArrayList<ExternalDeclaration> declarationsToRemove = new ArrayList<>();
-		for (DeclarationExternalDeclaration declaration : root.nodeIndex.get(DeclarationExternalDeclaration.class)) {
-			if (!nonLayoutInDeclarationMatcher.matchesExtract(declaration)) {
-				continue;
-			}
-
-			// find the matching outColor members
-			List<DeclarationMember> members = nonLayoutInDeclarationMatcher
-				.getNodeMatch("name*", DeclarationMember.class)
-				.getAncestor(TypeAndInitDeclaration.class)
-				.getMembers();
-			TypeQualifier typeQualifier = nonLayoutInDeclarationMatcher.getNodeMatch("qualifier", TypeQualifier.class);
-			BuiltinNumericTypeSpecifier typeSpecifier = nonLayoutInDeclarationMatcher.getNodeMatch("type",
-				BuiltinNumericTypeSpecifier.class);
-			int addedDeclarations = 0;
-			for (DeclarationMember member : members) {
-				String name = member.getName().getName();
-				Iris.logger.warn("Found a member with name " + name);
-
-				if (!map.containsKey(name)) {
+	/**
+	 * Gives the in declarations whose names the previous stage declared out the
+	 * same location as that declaration.
+	 */
+	public static void transformIn(Map<String, Integer> map, ShaderUnit unit) {
+		for (Declaration declaration : findDeclarations(unit, GLSLLexer.IN)) {
+			for (String name : declaration.names()) {
+				Integer location = map.get(name);
+				if (location == null) {
 					continue;
 				}
 
-				newDeclarationData.add(new NewDeclarationData(typeQualifier, typeSpecifier, member, map.getInt(name), name));
-				addedDeclarations++;
-			}
-
-			// if the member list is now empty, remove the declaration
-			if (addedDeclarations == members.size()) {
-				declarationsToRemove.add(declaration);
+				unit.t.removeVariable(name);
+				unit.declare(layoutDeclaration(location, declaration, "in", name));
 			}
 		}
-		tree.getChildren().removeAll(declarationsToRemove);
-		for (ExternalDeclaration declaration : declarationsToRemove) {
-			declaration.detachParent();
-		}
-
-		// generate new declarations with layout qualifiers for each outColor member
-		ArrayList<ExternalDeclaration> newDeclarations = new ArrayList<>();
-
-		// Note: since everything is wrapped in a big Root.indexBuildSession, we don't
-		// need to do it manually here
-		for (NewDeclarationData data : newDeclarationData) {
-			DeclarationMember member = data.member;
-			member.detach();
-			TypeQualifier newQualifier = data.qualifier.cloneInto(root);
-			newQualifier.getChildren()
-				.add(0, new LayoutQualifier(Stream.of(new NamedLayoutQualifierPart(
-					new Identifier("location"),
-					new LiteralExpression(Type.INT32, data.location)))));
-			ExternalDeclaration newDeclaration = layoutedInDeclarationTemplate.getInstanceFor(root,
-				newQualifier,
-				data.type.cloneInto(root),
-				member);
-			newDeclarations.add(newDeclaration);
-		}
-		tree.injectNodes(ASTInjectionPoint.BEFORE_DECLARATIONS, newDeclarations);
 	}
 
-	private static class DeclarationMatcher extends Matcher<ExternalDeclaration> {
-		private final StorageType storageType;
+	/**
+	 * The declarations with the given storage qualifier that have no layout
+	 * qualifier, in source order. Each is read before anything is removed.
+	 */
+	private static List<Declaration> findDeclarations(ShaderUnit unit, int storageToken) {
+		Set<GLSLParser.Single_declarationContext> contexts =
+				Collections.newSetFromMap(new IdentityHashMap<>());
+		contexts.addAll(unit.t.findQualifiers(storageToken).values());
 
-		{
-			markClassWildcard("qualifier", pattern.getRoot().nodeIndex.getUnique(TypeQualifier.class));
-			markClassWildcard("type", pattern.getRoot().nodeIndex.getUnique(BuiltinNumericTypeSpecifier.class));
-			markClassWildcard("name*",
-				pattern.getRoot().identifierIndex.getUnique("name").getAncestor(DeclarationMember.class));
-		}
-
-		public DeclarationMatcher(StorageType storageType) {
-			super("out float name;", ParseShape.EXTERNAL_DECLARATION);
-			this.storageType = storageType;
-		}
-
-		@Override
-		public boolean matchesExtract(ExternalDeclaration tree) {
-			boolean result = super.matchesExtract(tree);
-			if (!result) {
-				return false;
+		List<Declaration> declarations = new ArrayList<>();
+		for (GLSLParser.Single_declarationContext context : contexts) {
+			Declaration declaration = read(context);
+			if (declaration != null) {
+				declarations.add(declaration);
 			}
-			TypeQualifier qualifier = getNodeMatch("qualifier", TypeQualifier.class);
-			for (TypeQualifierPart part : qualifier.getParts()) {
-				if (part instanceof StorageQualifier storageQualifier) {
-					if (storageQualifier.storageType == storageType) {
-						return true;
-					}
+		}
+		declarations.sort(Comparator.comparingInt(Declaration::order));
+		return declarations;
+	}
+
+	/**
+	 * Reads one declaration. Returns null for layouts already present, arrays,
+	 * and types that aren't builtin numeric.
+	 */
+	private static Declaration read(GLSLParser.Single_declarationContext context) {
+		GLSLParser.Fully_specified_typeContext fullyTyped = context.fully_specified_type();
+		if (fullyTyped == null || fullyTyped.type_specifier() == null) {
+			return null;
+		}
+
+		String type = fullyTyped.type_specifier().getText();
+		if (!BUILTIN_NUMERIC.matcher(type).matches()) {
+			return null;
+		}
+
+		// Each qualifier is a single keyword or a layout(...); the storage keyword is rewritten
+		List<String> prefixParts = new ArrayList<>();
+		if (fullyTyped.type_qualifier() != null) {
+			for (GLSLParser.Single_type_qualifierContext qualifier : fullyTyped.type_qualifier().single_type_qualifier()) {
+				String text = qualifier.getText();
+				if (text.startsWith("layout")) {
+					return null;
+				}
+				if (!text.equals("in") && !text.equals("out")) {
+					prefixParts.add(text);
 				}
 			}
-			return false;
 		}
+
+		// The first name is in the single declaration, the rest in the enclosing list
+		List<GLSLParser.Typeless_declarationContext> members = new ArrayList<>();
+		if (context.typeless_declaration() != null) {
+			members.add(context.typeless_declaration());
+		}
+		if (context.getParent() instanceof GLSLParser.Init_declarator_listContext list) {
+			members.addAll(list.typeless_declaration());
+		}
+		if (members.isEmpty()) {
+			return null;
+		}
+
+		List<String> names = new ArrayList<>();
+		int order = Integer.MAX_VALUE;
+		for (GLSLParser.Typeless_declarationContext member : members) {
+			if (member.array_specifier() != null || member.IDENTIFIER() == null) {
+				return null;
+			}
+			names.add(member.IDENTIFIER().getText());
+			order = Math.min(order, member.IDENTIFIER().getSymbol().getStartIndex());
+		}
+
+		String prefix = prefixParts.isEmpty() ? "" : String.join(" ", prefixParts) + " ";
+		return new Declaration(names, prefix, type, order);
 	}
 
-	record NewDeclarationData(TypeQualifier qualifier, TypeSpecifier type, DeclarationMember member, int location,
-							  String name) {
+	private static String layoutDeclaration(int location, Declaration declaration, String storage, String name) {
+		return "layout(location = " + location + ") " + declaration.prefix() + storage + " "
+				+ declaration.type() + " " + name + ";";
 	}
 }

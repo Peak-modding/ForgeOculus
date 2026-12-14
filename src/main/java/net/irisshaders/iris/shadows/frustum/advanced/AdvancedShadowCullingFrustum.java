@@ -75,7 +75,7 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 		super(new org.joml.Matrix4f(), new org.joml.Matrix4f());
 
 		this.shadowLightVectorFromOrigin = shadowLightVectorFromOrigin;
-		BaseClippingPlanes baseClippingPlanes = new BaseClippingPlanes(playerView, playerProjection);
+		BaseClippingPlanes baseClippingPlanes = new BaseClippingPlanes(playerView);
 
 		boolean[] isBack = addBackPlanes(baseClippingPlanes);
 		addEdgePlanes(baseClippingPlanes, isBack);

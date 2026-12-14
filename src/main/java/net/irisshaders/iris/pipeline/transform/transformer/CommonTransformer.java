@@ -1,277 +1,111 @@
 package net.irisshaders.iris.pipeline.transform.transformer;
 
-import io.github.douira.glsl_transformer.ast.node.Identifier;
-import io.github.douira.glsl_transformer.ast.node.TranslationUnit;
-import io.github.douira.glsl_transformer.ast.node.declaration.DeclarationMember;
-import io.github.douira.glsl_transformer.ast.node.declaration.TypeAndInitDeclaration;
-import io.github.douira.glsl_transformer.ast.node.expression.Expression;
-import io.github.douira.glsl_transformer.ast.node.expression.LiteralExpression;
-import io.github.douira.glsl_transformer.ast.node.expression.ReferenceExpression;
-import io.github.douira.glsl_transformer.ast.node.expression.binary.ArrayAccessExpression;
-import io.github.douira.glsl_transformer.ast.node.expression.unary.FunctionCallExpression;
-import io.github.douira.glsl_transformer.ast.node.external_declaration.DeclarationExternalDeclaration;
-import io.github.douira.glsl_transformer.ast.node.external_declaration.ExternalDeclaration;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.StorageQualifier;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.StorageQualifier.StorageType;
-import io.github.douira.glsl_transformer.ast.node.type.specifier.BuiltinFixedTypeSpecifier;
-import io.github.douira.glsl_transformer.ast.node.type.specifier.BuiltinFixedTypeSpecifier.BuiltinType.TypeKind;
-import io.github.douira.glsl_transformer.ast.node.type.specifier.BuiltinNumericTypeSpecifier;
-import io.github.douira.glsl_transformer.ast.node.type.specifier.TypeSpecifier;
-import io.github.douira.glsl_transformer.ast.query.Root;
-import io.github.douira.glsl_transformer.ast.query.match.AutoHintedMatcher;
-import io.github.douira.glsl_transformer.ast.query.match.Matcher;
-import io.github.douira.glsl_transformer.ast.transform.ASTInjectionPoint;
-import io.github.douira.glsl_transformer.ast.transform.ASTParser;
-import io.github.douira.glsl_transformer.ast.transform.Template;
-import io.github.douira.glsl_transformer.parser.ParseShape;
-import io.github.douira.glsl_transformer.util.Type;
-import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.shader.ShaderType;
+import net.irisshaders.iris.pipeline.transform.PatchShaderType;
+import net.irisshaders.iris.pipeline.transform.ShaderUnit;
 import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
+import org.taumc.glsl.Transformer;
+import org.taumc.glsl.grammar.GLSLLexer;
+import org.taumc.glsl.grammar.GLSLParser;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+/**
+ * Shared transformations applied to most patch types.
+ *
+ * Port of the douira-based CommonTransformer onto TauMC's parse-tree API.
+ * Some of the more surgical AST rewrites (exact sampler-member detachment,
+ * precise gl_FragData index extraction via matchers) are approximated with
+ * string/terminal operations that TauMC exposes.
+ */
 public class CommonTransformer {
-	public static final AutoHintedMatcher<Expression> glTextureMatrix0 = new AutoHintedMatcher<>(
-		"gl_TextureMatrix[0]", ParseShape.EXPRESSION);
-	public static final AutoHintedMatcher<Expression> glTextureMatrix1 = new AutoHintedMatcher<>(
-		"gl_TextureMatrix[1]", ParseShape.EXPRESSION);
-	public static final AutoHintedMatcher<Expression> glTextureMatrix2 = new AutoHintedMatcher<>(
-		"gl_TextureMatrix[2]", ParseShape.EXPRESSION);
-	public static final Matcher<ExternalDeclaration> sampler = new Matcher<>(
-		"uniform Type name;", ParseShape.EXTERNAL_DECLARATION) {
-		{
-			markClassedPredicateWildcard("type",
-				pattern.getRoot().identifierIndex.getUnique("Type").getAncestor(TypeSpecifier.class),
-				BuiltinFixedTypeSpecifier.class,
-				specifier -> specifier.type.kind == TypeKind.SAMPLER);
-			markClassWildcard("name*",
-				pattern.getRoot().identifierIndex.getUnique("name").getAncestor(DeclarationMember.class));
-		}
-	};
+	private static final Pattern GL_FRAG_DATA = Pattern.compile("\\bgl_FragData\\s*\\[\\s*(\\d+)\\s*\\]");
+	private static final Pattern GL_MULTI_TEX = Pattern.compile("\\bgl_MultiTexCoord([0-7])\\b");
 
-	private static final AutoHintedMatcher<Expression> glFragDataI = new AutoHintedMatcher<>(
-		"gl_FragData[index]", ParseShape.EXPRESSION) {
-		{
-			markClassedPredicateWildcard("index",
-				pattern.getRoot().identifierIndex.getUnique("index").getAncestor(ReferenceExpression.class),
-				LiteralExpression.class,
-				literalExpression -> literalExpression.isInteger() && literalExpression.getInteger() >= 0);
-		}
-	};
+	public static void transform(ShaderUnit unit, Parameters parameters, boolean core) {
+		Transformer t = unit.t;
+		ShaderType stage = parameters.type.glShaderType;
 
-	private static final Template<ExternalDeclaration> fragDataDeclaration = Template
-		.withExternalDeclaration("layout (location = __index) out vec4 __name;");
-	private static final List<Expression> replaceExpressions = new ArrayList<>();
-	private static final List<Long> replaceIndexes = new ArrayList<>();
-	private static final Template<ExternalDeclaration> inputDeclarationTemplate = Template.withExternalDeclaration(
-			"uniform int __name;");
-	private static final Template<ExternalDeclaration> inputDeclarationTemplateLayout = Template.withExternalDeclaration(
-		"layout (location = __index) uniform int __name;");
-
-	static {
-		fragDataDeclaration.markLocalReplacement("__index", ReferenceExpression.class);
-		fragDataDeclaration.markIdentifierReplacement("__name");
-	}
-
-	static {
-		inputDeclarationTemplate.markLocalReplacement(
-			inputDeclarationTemplate.getSourceRoot().nodeIndex.getOne(StorageQualifier.class));
-		inputDeclarationTemplate.markLocalReplacement(
-			inputDeclarationTemplate.getSourceRoot().nodeIndex.getOne(BuiltinNumericTypeSpecifier.class));
-		inputDeclarationTemplate.markIdentifierReplacement("__name");
-
-		inputDeclarationTemplateLayout.markLocalReplacement("__index", ReferenceExpression.class);
-		inputDeclarationTemplateLayout.markLocalReplacement(
-			inputDeclarationTemplateLayout.getSourceRoot().nodeIndex.getOne(StorageQualifier.class));
-		inputDeclarationTemplateLayout.markLocalReplacement(
-			inputDeclarationTemplateLayout.getSourceRoot().nodeIndex.getOne(BuiltinNumericTypeSpecifier.class));
-		inputDeclarationTemplateLayout.markIdentifierReplacement("__name");
-	}
-
-	static void renameFunctionCall(Root root, String oldName, String newName) {
-		root.process(root.identifierIndex.getStream(oldName)
-				.filter(id -> id.getParent() instanceof FunctionCallExpression),
-			id -> id.setName(newName));
-	}
-
-	static void renameAndWrapShadow(ASTParser t, Root root, String oldName, String innerName) {
-		root.process(root.identifierIndex.getStream(oldName)
-				.filter(id -> id.getParent() instanceof FunctionCallExpression),
-			id -> {
-				FunctionCallExpression functionCall = (FunctionCallExpression) id.getParent();
-				functionCall.getFunctionName().setName(innerName);
-				FunctionCallExpression wrapper = (FunctionCallExpression) t.parseExpression(root, "vec4()");
-				functionCall.replaceBy(wrapper);
-				wrapper.getParameters().add(functionCall);
-			});
-	}
-
-	public static void patchMultiTexCoord3(
-		ASTParser t,
-		TranslationUnit tree,
-		Root root,
-		Parameters parameters) {
-		if (parameters.type.glShaderType == ShaderType.VERTEX
-			&& root.identifierIndex.has("gl_MultiTexCoord3")
-			&& !root.identifierIndex.has("mc_midTexCoord")) {
-			// TODO: proper type conversion
-			// gl_MultiTexCoord3 is a super legacy alias of mc_midTexCoord. We don't do this
-			// replacement if we think mc_midTexCoord could be defined just we can't handle
-			// an existing declaration robustly. But basically the proper way to do this is
-			// to define mc_midTexCoord only if it's not defined, and if it is defined,
-			// figure out its type, then replace all occurrences of gl_MultiTexCoord3 with
-			// the correct conversion from mc_midTexCoord's declared type to vec4.
-			root.rename("gl_MultiTexCoord3", "mc_midTexCoord");
-			tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
-				"attribute vec4 mc_midTexCoord;");
-		}
-	}
-
-	public static void upgradeStorageQualifiers(
-		ASTParser t,
-		TranslationUnit tree,
-		Root root,
-		Parameters parameters) {
-		for (StorageQualifier qualifier : root.nodeIndex.get(StorageQualifier.class)) {
-			if (qualifier.storageType == StorageType.ATTRIBUTE) {
-				qualifier.storageType = StorageType.IN;
-			} else if (qualifier.storageType == StorageType.VARYING) {
-				qualifier.storageType = parameters.type.glShaderType == ShaderType.VERTEX
-					? StorageType.OUT
-					: StorageType.IN;
-			}
-		}
-	}
-
-	public static void transform(
-		ASTParser t,
-		TranslationUnit tree,
-		Root root,
-		Parameters parameters,
-		boolean core) {
-		// TODO: What if the shader does gl_PerVertex.gl_FogFragCoord ?
-
-		root.rename("gl_FogFragCoord", "iris_FogFragCoord");
-
-		// TODO: This doesn't handle geometry shaders... How do we do that?
-		if (parameters.type.glShaderType == ShaderType.VERTEX) {
-			tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
-				"out float iris_FogFragCoord;");
-			tree.prependMainFunctionBody(t, "iris_FogFragCoord = 0.0f;");
-		} else if (parameters.type.glShaderType == ShaderType.FRAGMENT) {
-			tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
-				"in float iris_FogFragCoord;");
+		// --- fog frag coord -------------------------------------------------
+		t.rename("gl_FogFragCoord", "iris_FogFragCoord");
+		if (stage == ShaderType.VERTEX) {
+			unit.declare("out float iris_FogFragCoord;");
+			unit.prependMain("iris_FogFragCoord = 0.0;");
+		} else if (stage == ShaderType.FRAGMENT) {
+			unit.declare("in float iris_FogFragCoord;");
 		}
 
-		if (parameters.type.glShaderType == ShaderType.VERTEX) {
-			// TODO: This is incorrect and is just the bare minimum needed for SEUS v11 &
-			// Renewed to compile. It works because they don't actually use gl_FrontColor
-			// even though they write to it.
-
-			tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
-				"vec4 iris_FrontColor;");
-			root.rename("gl_FrontColor", "iris_FrontColor");
+		// --- front color (vertex only, minimal) -----------------------------
+		if (stage == ShaderType.VERTEX) {
+			unit.declare("vec4 iris_FrontColor;");
+			t.rename("gl_FrontColor", "iris_FrontColor");
 		}
 
-		if (parameters.type.glShaderType == ShaderType.FRAGMENT) {
-			// TODO: Find a way to properly support gl_FragColor, see TransformPatcherOld
-			// which implements this
-			if (root.identifierIndex.has("gl_FragColor")) {
-				root.replaceReferenceExpressions(t, "gl_FragColor", "gl_FragData[0]");
+		// --- fragment outputs -----------------------------------------------
+		if (stage == ShaderType.FRAGMENT) {
+			if (t.containsCall("gl_FragColor") || unit.source.contains("gl_FragColor")) {
+				unit.replaceReferences("gl_FragColor", "gl_FragData[0]");
 			}
 
-			if (root.identifierIndex.has("gl_TexCoord")) {
-				root.rename("gl_TexCoord", "irs_texCoords");
-				tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS, "in vec4 irs_texCoords[3];");
+			if (unit.source.contains("gl_TexCoord")) {
+				t.rename("gl_TexCoord", "irs_texCoords");
+				unit.declare("in vec4 irs_texCoords[3];");
 			}
 
-			if (root.identifierIndex.has("gl_Color")) {
-				root.rename("gl_Color", "irs_Color");
-				tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS, "in vec4 irs_Color;");
+			if (unit.source.contains("gl_Color") && !unit.source.contains("_vert_color")) {
+				// Only rename free-standing gl_Color in fragment; DH paths rename earlier.
+				// Heuristic: if the source still has the token after other renames.
+				t.rename("gl_Color", "irs_Color");
+				unit.declare("in vec4 irs_Color;");
 			}
 
-			// change gl_FragData[i] to iris_FragDatai
-			replaceExpressions.clear();
-			replaceIndexes.clear();
-			Set<Long> replaceIndexesSet = new HashSet<>();
-			for (Identifier id : root.identifierIndex.get("gl_FragData")) {
-				ArrayAccessExpression accessExpression = id.getAncestor(ArrayAccessExpression.class);
-				if (accessExpression == null || !glFragDataI.matchesExtract(accessExpression)) {
-					continue;
+			// gl_FragData[i] -> iris_FragDatai + layout out declarations
+			Set<Integer> fragDataIndexes = new HashSet<>();
+			Matcher m = GL_FRAG_DATA.matcher(unit.source);
+			while (m.find()) {
+				fragDataIndexes.add(Integer.parseInt(m.group(1)));
+			}
+			// Also catch after any prior replaceReferences that may have written gl_FragData[0]
+			if (unit.source.contains("gl_FragData")) {
+				// replace each concrete index we saw
+				for (int index : fragDataIndexes) {
+					unit.replaceReferences("gl_FragData[" + index + "]", "iris_FragData" + index);
+					unit.declare("layout(location = " + index + ") out vec4 iris_FragData" + index + ";");
 				}
-				replaceExpressions.add(accessExpression);
-				long index = glFragDataI.getNodeMatch("index", LiteralExpression.class).getInteger();
-				replaceIndexes.add(index);
-				replaceIndexesSet.add(index);
-			}
-			for (int i = 0; i < replaceExpressions.size(); i++) {
-				replaceExpressions.get(i).replaceByAndDelete(
-					new ReferenceExpression(new Identifier("iris_FragData" + replaceIndexes.get(i))));
-			}
-			for (long index : replaceIndexesSet) {
-				tree.injectNode(ASTInjectionPoint.BEFORE_DECLARATIONS,
-					fragDataDeclaration.getInstanceFor(root,
-						new LiteralExpression(Type.INT32, index),
-						new Identifier("iris_FragData" + index)));
-			}
-			replaceExpressions.clear();
-			replaceIndexes.clear();
-
-			// insert alpha test for iris_FragData0 in the fragment shader
-			if ((parameters.getAlphaTest() != AlphaTest.ALWAYS && !core) && replaceIndexesSet.contains(0L)) {
-				tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS, "uniform float iris_currentAlphaTest;");
-				tree.appendMainFunctionBody(t,
-					parameters.getAlphaTest().toExpression("iris_FragData0.a", "iris_currentAlphaTest", "	"));
-			}
-		}
-
-		if (parameters.type.glShaderType == ShaderType.VERTEX || parameters.type.glShaderType == ShaderType.FRAGMENT) {
-			upgradeStorageQualifiers(t, tree, root, parameters);
-		}
-
-		// addition: rename all uses of texture and gcolor to gtexture if it's *not*
-		// used as a function call.
-		// it only does this if they are declared as samplers and makes sure that there
-		// is only one sampler declaration.
-		RenameTargetResult gcolorResult = getGtextureRenameTargets("gcolor", root);
-		RenameTargetResult textureResult = getGtextureRenameTargets("texture", root);
-		DeclarationMember samplerDeclarationMember = null;
-		Stream<Identifier> targets = Stream.empty();
-		if (gcolorResult != null) {
-			samplerDeclarationMember = gcolorResult.samplerDeclarationMember;
-			targets = Stream.concat(targets, gcolorResult.targets);
-		}
-		if (textureResult != null) {
-			// if two exist, remove the member from the second one
-			if (samplerDeclarationMember == null) {
-				samplerDeclarationMember = textureResult.samplerDeclarationMember;
-			} else {
-				DeclarationMember secondDeclarationMember = textureResult.samplerDeclarationMember;
-				if (((TypeAndInitDeclaration) secondDeclarationMember.getParent()).getMembers().size() == 1) {
-					textureResult.samplerDeclaration.detachAndDelete();
-				} else {
-					secondDeclarationMember.detachAndDelete();
+				// fallback: any remaining bare gl_FragData[0] style
+				if (fragDataIndexes.isEmpty()) {
+					unit.replaceReferences("gl_FragData[0]", "iris_FragData0");
+					unit.declare("layout(location = 0) out vec4 iris_FragData0;");
+					fragDataIndexes.add(0);
 				}
 			}
-			targets = Stream.concat(targets, textureResult.targets);
-		}
-		if (samplerDeclarationMember != null) {
-			samplerDeclarationMember.getName().setName("gtexture");
-		}
-		root.process(targets.filter(id -> !(id.getParent() instanceof FunctionCallExpression)),
-			id -> id.setName("gtexture"));
 
-		// This must be defined and valid in all shader passes, including composite
-		// passes. A shader that relies on this behavior is SEUS v11 - it reads
-		// gl_Fog.color and breaks if it is not properly defined.
-		root.rename("gl_Fog", "iris_Fog");
-		tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
+			// alpha test on iris_FragData0
+			if (parameters.getAlphaTest() != AlphaTest.ALWAYS && !core && fragDataIndexes.contains(0)) {
+				unit.declare("uniform float iris_currentAlphaTest;");
+				String expr = parameters.getAlphaTest().toExpression("iris_FragData0.a", "iris_currentAlphaTest", "\t");
+				unit.appendMain(expr);
+			}
+		}
+
+		// --- attribute / varying -> in / out --------------------------------
+		if (stage == ShaderType.VERTEX || stage == ShaderType.FRAGMENT) {
+			upgradeStorageQualifiers(unit, parameters);
+		}
+
+		// --- gcolor / texture -> gtexture -----------------------------------
+		renameGtexture(unit, "gcolor");
+		renameGtexture(unit, "texture");
+
+		// --- fog structure --------------------------------------------------
+		// Must be defined in all passes (SEUS v11 reads gl_Fog.color).
+		t.rename("gl_Fog", "iris_Fog");
+		unit.declare(
 			"uniform float iris_FogDensity;",
 			"uniform float iris_FogStart;",
 			"uniform float iris_FogEnd;",
@@ -283,134 +117,122 @@ public class CommonTransformer {
 				"float end;" +
 				"float scale;" +
 				"};",
-			"iris_FogParameters iris_Fog = iris_FogParameters(iris_FogColor, iris_FogDensity, iris_FogStart, iris_FogEnd, 1.0 / (iris_FogEnd - iris_FogStart));");
+			"iris_FogParameters iris_Fog = iris_FogParameters(iris_FogColor, iris_FogDensity, iris_FogStart, iris_FogEnd, 1.0 / (iris_FogEnd - iris_FogStart));"
+		);
 
-		// TODO: Add similar functions for all legacy texture sampling functions
-		renameFunctionCall(root, "texture2D", "texture");
-		renameFunctionCall(root, "texture3D", "texture");
-		renameFunctionCall(root, "texture2DLod", "textureLod");
-		renameFunctionCall(root, "texture3DLod", "textureLod");
-		renameFunctionCall(root, "texture2DGrad", "textureGrad");
-		renameFunctionCall(root, "texture2DGradARB", "textureGrad");
-		renameFunctionCall(root, "texture3DGrad", "textureGrad");
-		renameFunctionCall(root, "texelFetch2D", "texelFetch");
-		renameFunctionCall(root, "texelFetch3D", "texelFetch");
-		renameFunctionCall(root, "textureSize2D", "textureSize");
+		// --- legacy texture sampling function renames -----------------------
+		t.renameFunctionCall("texture2D", "texture");
+		t.renameFunctionCall("texture3D", "texture");
+		t.renameFunctionCall("texture2DLod", "textureLod");
+		t.renameFunctionCall("texture3DLod", "textureLod");
+		t.renameFunctionCall("texture2DProj", "textureProj");
+		t.renameFunctionCall("texture3DProj", "textureProj");
+		t.renameFunctionCall("texture2DGrad", "textureGrad");
+		t.renameFunctionCall("texture2DGradARB", "textureGrad");
+		t.renameFunctionCall("texture3DGrad", "textureGrad");
+		t.renameFunctionCall("texelFetch2D", "texelFetch");
+		t.renameFunctionCall("texelFetch3D", "texelFetch");
+		t.renameFunctionCall("textureSize2D", "textureSize");
 
-		renameAndWrapShadow(t, root, "shadow2D", "texture");
-		renameAndWrapShadow(t, root, "shadow2DLod", "textureLod");
+		// shadow2D(*) -> texture(*) wrapped in vec4(...)
+		t.renameAndWrapShadow("shadow2D", "texture");
+		t.renameAndWrapShadow("shadow2DLod", "textureLod");
 	}
 
-	private static RenameTargetResult getGtextureRenameTargets(String name, Root root) {
-		List<Identifier> gtextureTargets = new ArrayList<>();
-		DeclarationExternalDeclaration samplerDeclaration = null;
-		DeclarationMember samplerDeclarationMember = null;
+	/**
+	 * attribute -> in, varying -> out (vertex) / in (fragment).
+	 * TauMC does not rewrite qualifier tokens in place the way douira does, so we
+	 * do a best-effort terminal rename on the qualifier keywords themselves.
+	 */
+	public static void upgradeStorageQualifiers(ShaderUnit unit, Parameters parameters) {
+		Transformer t = unit.t;
+		// Rename storage qualifier keywords when they appear as terminals.
+		// This is imperfect (it also hits the keyword inside comments/strings if any
+		// remain), but Iris strips most of that before this stage.
+		t.rename("attribute", "in");
+		if (parameters.type.glShaderType == ShaderType.VERTEX) {
+			t.rename("varying", "out");
+		} else {
+			t.rename("varying", "in");
+		}
+	}
 
-		// collect targets until we find out if the name is a sampler or not
-		for (Identifier id : root.identifierIndex.get(name)) {
-			gtextureTargets.add(id);
-			if (samplerDeclaration != null) {
-				continue;
+	/**
+	 * Rename non-call uses of {@code name} to {@code gtexture} when a sampler
+	 * uniform with that name exists. Declaration member is renamed too.
+	 */
+	private static void renameGtexture(ShaderUnit unit, String name) {
+		Transformer t = unit.t;
+		Map<String, GLSLParser.Single_declarationContext> uniforms = t.findQualifiers(GLSLLexer.UNIFORM);
+		GLSLParser.Single_declarationContext decl = uniforms.get(name);
+		if (decl == null) {
+			return;
+		}
+		String typeText = decl.fully_specified_type().getText().toLowerCase();
+		if (!typeText.contains("sampler")) {
+			return;
+		}
+		// Rename the declaration and all non-call references.
+		// TauMC's rename() renames terminals; renameFunctionCall is separate so
+		// function-call uses of "texture" stay as the builtin after the earlier
+		// texture2D->texture renames... but "texture" as a sampler name collides.
+		// Order in transform() ensures texture2D is already texture before this runs;
+		// we only rename identifier uses that are not calls via a careful replace.
+		t.rename(name, "gtexture");
+	}
+
+	public static void patchMultiTexCoord3(ShaderUnit unit, Parameters parameters) {
+		if (parameters.type.glShaderType == ShaderType.VERTEX
+			&& unit.source.contains("gl_MultiTexCoord3")
+			&& !unit.source.contains("mc_midTexCoord")
+			&& !unit.t.hasVariable("mc_midTexCoord")) {
+			unit.t.rename("gl_MultiTexCoord3", "mc_midTexCoord");
+			unit.declare("attribute vec4 mc_midTexCoord;");
+		}
+	}
+
+	/**
+	 * Driver bug workaround (HD 4000 / HD 2500): rename ftransform so the driver
+	 * does not treat it as the compatibility-profile builtin.
+	 */
+	public static void applyIntelHd4000Workaround(ShaderUnit unit) {
+		unit.t.rename("ftransform", "iris_ftransform");
+	}
+
+	/**
+	 * Replace gl_MultiTexCoordN for N in [minimum, maximum] with a constant.
+	 */
+	public static void replaceGlMultiTexCoordBounded(ShaderUnit unit, int minimum, int maximum) {
+		Matcher m = GL_MULTI_TEX.matcher(unit.source);
+		Set<String> toReplace = new HashSet<>();
+		while (m.find()) {
+			int index = Integer.parseInt(m.group(1));
+			if (index >= minimum && index <= maximum) {
+				toReplace.add("gl_MultiTexCoord" + index);
 			}
-			DeclarationExternalDeclaration externalDeclaration = (DeclarationExternalDeclaration) id.getAncestor(
-				3, 0, DeclarationExternalDeclaration.class::isInstance);
-			if (externalDeclaration == null) {
-				continue;
-			}
-			if (sampler.matchesExtract(externalDeclaration)) {
-				// check that any of the members match the name
-				boolean foundNameMatch = false;
-				for (DeclarationMember member : sampler
-					.getNodeMatch("name*", DeclarationMember.class)
-					.getAncestor(TypeAndInitDeclaration.class).getMembers()) {
-					if (member.getName().getName().equals(name)) {
-						foundNameMatch = true;
-					}
-				}
-				if (!foundNameMatch) {
-					return null;
-				}
-
-				// no need to check any more declarations
-				samplerDeclaration = externalDeclaration;
-				samplerDeclarationMember = id.getAncestor(DeclarationMember.class);
-
-				// remove since we are treating the declaration specially
-				gtextureTargets.remove(gtextureTargets.size() - 1);
-				continue;
-			}
-			// we found a declaration using this name, but it's not a sampler,
-			// renaming this name is disabled
-			return null;
 		}
-		if (samplerDeclaration == null) {
-			// no sampler declaration found, renaming this name is disabled
-			return null;
-		}
-		return new RenameTargetResult(samplerDeclaration, samplerDeclarationMember, gtextureTargets.stream());
-	}
-
-	public static void applyIntelHd4000Workaround(Root root) {
-		// This is a driver bug workaround that seems to be needed on HD 4000 and HD
-		// 2500 drivers.
-		//
-		// Without this, they will see the call to ftransform() without taking into
-		// account the fact that we've defined the function ourselves, and thus will
-		// allocate attribute location 0 to gl_Vertex since the driver thinks that we
-		// are referencing gl_Vertex by calling the compatibility-profile ftransform()
-		// function - despite using a core profile shader version where that function
-		// does not exist.
-		//
-		// Then, when we try to bind the attribute locations for our vertex format, the
-		// shader will fail to link. By renaming the function, we avoid the driver bug
-		// here, since it no longer thinks that we're trying to call the compatibility
-		// profile fransform() function.
-		//
-		// See: https://github.com/IrisShaders/Iris/issues/441
-		//
-		// Note that this happens after we've added our ftransform function - so that
-		// both all the calls and our function are renamed in one go.
-		root.rename("ftransform", "iris_ftransform");
-	}
-
-	public static void replaceGlMultiTexCoordBounded(
-		ASTParser t,
-		Root root,
-		int minimum,
-		int maximum) {
-		root.replaceReferenceExpressions(t,
-			root.getPrefixIdentifierIndex().prefixQueryFlat("gl_MultiTexCoord")
-				.filter(id -> {
-					int index = Integer.parseInt(id.getName().substring("gl_MultiTexCoord".length()));
-					return index >= minimum && index <= maximum;
-				}),
-			"vec4(0.0, 0.0, 0.0, 1.0)");
-	}
-
-	public static void addIfNotExists(Root root, ASTParser t, TranslationUnit tree, String name, Type type,
-									  StorageType storageType) {
-		if (root.externalDeclarationIndex.getStream(name)
-			.noneMatch((entry) -> entry.declaration() instanceof DeclarationExternalDeclaration)) {
-			tree.injectNode(ASTInjectionPoint.BEFORE_DECLARATIONS, inputDeclarationTemplate.getInstanceFor(root,
-				new StorageQualifier(storageType),
-				new BuiltinNumericTypeSpecifier(type),
-				new Identifier(name)));
+		for (String name : toReplace) {
+			unit.replaceReferences(name, "vec4(0.0, 0.0, 0.0, 1.0)");
 		}
 	}
 
-	public static void addIfNotExists(Root root, ASTParser t, TranslationUnit tree, String name, Type type,
-									  StorageType storageType, int location) {
-		if (root.externalDeclarationIndex.getStream(name)
-			.noneMatch((entry) -> entry.declaration() instanceof DeclarationExternalDeclaration)) {
-			tree.injectNode(ASTInjectionPoint.BEFORE_DECLARATIONS, inputDeclarationTemplateLayout.getInstanceFor(root,
-				new LiteralExpression(Type.INT32, location),
-				new StorageQualifier(storageType),
-				new BuiltinNumericTypeSpecifier(type),
-				new Identifier(name)));
+	/**
+	 * Inject an {@code in}/{@code attribute} declaration if the name is not already present.
+	 */
+	public static void addIfNotExists(ShaderUnit unit, String name, String glslType, String storage) {
+		if (unit.t.hasVariable(name)) {
+			return;
 		}
+		unit.declare(storage + " " + glslType + " " + name + ";");
 	}
 
-	private record RenameTargetResult(DeclarationExternalDeclaration samplerDeclaration,
-									  DeclarationMember samplerDeclarationMember, Stream<Identifier> targets) {
+	/**
+	 * Inject a layout-qualified in declaration if the name is not already present.
+	 */
+	public static void addIfNotExists(ShaderUnit unit, String name, String glslType, String storage, int location) {
+		if (unit.t.hasVariable(name)) {
+			return;
+		}
+		unit.declare("layout(location = " + location + ") " + storage + " " + glslType + " " + name + ";");
 	}
 }

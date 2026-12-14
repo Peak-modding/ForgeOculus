@@ -9,6 +9,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.pipeline.transform.ShaderPrinter;
+import net.irisshaders.iris.platform.IrisPlatformHelpers;
 import net.irisshaders.iris.shaderpack.materialmap.BlockEntry;
 import net.irisshaders.iris.shaderpack.materialmap.BlockRenderType;
 import net.irisshaders.iris.shaderpack.materialmap.Entry;
@@ -18,7 +19,6 @@ import net.irisshaders.iris.shaderpack.materialmap.TagEntry;
 import net.irisshaders.iris.shaderpack.option.OrderBackedProperties;
 import net.irisshaders.iris.shaderpack.option.ShaderPackOptions;
 import net.irisshaders.iris.shaderpack.preprocessor.PropertiesPreprocessor;
-import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -66,10 +66,10 @@ public class IdMap {
 
 	IdMap(Path shaderPath, ShaderPackOptions shaderPackOptions, Iterable<StringPair> environmentDefines) {
 		itemIdMap = loadProperties(shaderPath, "item.properties", shaderPackOptions, environmentDefines)
-				.map(IdMap::parseItemIdMap).orElse(Object2IntMaps.emptyMap());
+			.map(IdMap::parseItemIdMap).orElse(Object2IntMaps.emptyMap());
 
 		entityIdMap = loadProperties(shaderPath, "entity.properties", shaderPackOptions, environmentDefines)
-				.map(IdMap::parseEntityIdMap).orElse(Object2IntMaps.emptyMap());
+			.map(IdMap::parseEntityIdMap).orElse(Object2IntMaps.emptyMap());
 		blockTagMap = new Int2ObjectLinkedOpenHashMap<>();
 
 		loadProperties(shaderPath, "block.properties", shaderPackOptions, environmentDefines).ifPresent(blockProperties -> {
@@ -117,8 +117,9 @@ public class IdMap {
 			return Optional.empty();
 		}
 
-		if (Iris.getIrisConfig() != null && Iris.getIrisConfig().areDebugOptionsEnabled()) {			ShaderPrinter.deleteIfClearing();
-			try (OutputStream os = Files.newOutputStream(FMLPaths.GAMEDIR.get().resolve("patched_shaders").resolve(name))) {
+		if (Iris.getIrisConfig().areDebugOptionsEnabled()) {
+			ShaderPrinter.deleteIfClearing();
+			try (OutputStream os = Files.newOutputStream(IrisPlatformHelpers.getInstance().getGameDir().resolve("patched_shaders").resolve(name))) {
 				properties.store(new OutputStreamWriter(os, StandardCharsets.UTF_8), "Patched version of properties");
 			} catch (IOException e) {
 				throw new RuntimeException(e);
@@ -365,10 +366,10 @@ public class IdMap {
 		IdMap idMap = (IdMap) o;
 
 		return Objects.equals(itemIdMap, idMap.itemIdMap)
-				&& Objects.equals(entityIdMap, idMap.entityIdMap)
-				&& Objects.equals(blockPropertiesMap, idMap.blockPropertiesMap)
-				&& Objects.equals(blockTagMap, idMap.blockTagMap)
-				&& Objects.equals(blockRenderTypeMap, idMap.blockRenderTypeMap);
+			&& Objects.equals(entityIdMap, idMap.entityIdMap)
+			&& Objects.equals(blockPropertiesMap, idMap.blockPropertiesMap)
+			&& Objects.equals(blockTagMap, idMap.blockTagMap)
+			&& Objects.equals(blockRenderTypeMap, idMap.blockRenderTypeMap);
 	}
 
 	@Override

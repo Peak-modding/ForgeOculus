@@ -15,7 +15,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
 import java.util.ArrayList;
 import java.util.LinkedList;
@@ -35,6 +34,7 @@ import java.util.Map;
  */
 @Mixin(value = ClientLanguage.class, priority = 990)
 public class MixinClientLanguage {
+	@Unique
 	private static final String LOAD = "Lnet/minecraft/client/resources/language/ClientLanguage;loadFrom(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/List;)Lnet/minecraft/client/resources/language/ClientLanguage;";
 
 	// This is needed to keep track of which language code we need to grab our lang files from
@@ -43,10 +43,11 @@ public class MixinClientLanguage {
 	@Unique
 	private static final List<String> languageCodes = new ArrayList<>();
 
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private Map<String, String> storage;
 
-	@Inject(method = "appendFrom", at = @At(value = "HEAD"), locals = LocalCapture.CAPTURE_FAILHARD, remap = false)
+	@Inject(method = "appendFrom", at = @At(value = "HEAD"))
 	private static void injectFrom(String string, List<Resource> list, Map<String, String> map, CallbackInfo ci) {
 		String json = String.format(Locale.ROOT, "lang/%s.json", string);
 		if (Iris.class.getResource("/assets/iris/" + json) != null) {
@@ -54,7 +55,7 @@ public class MixinClientLanguage {
 		}
 	}
 
-	@Inject(method = "loadFrom", at = @At("HEAD"), remap = false)
+	@Inject(method = "loadFrom", at = @At("HEAD"))
 	private static void check(ResourceManager resourceManager, List<String> definitions, boolean bl, CallbackInfoReturnable<ClientLanguage> cir) {
 		// Make sure the language codes don't carry over!
 		languageCodes.clear();
@@ -63,7 +64,7 @@ public class MixinClientLanguage {
 		new LinkedList<>(definitions).descendingIterator().forEachRemaining(languageCodes::add);
 	}
 
-	@Inject(method = "getOrDefault", at = @At("HEAD"), cancellable = true, remap = false)
+	@Inject(method = "getOrDefault", at = @At("HEAD"), cancellable = true)
 	private void iris$addLanguageEntries(String key, String value, CallbackInfoReturnable<String> cir) {
 		String override = iris$lookupOverriddenEntry(key);
 
@@ -72,7 +73,7 @@ public class MixinClientLanguage {
 		}
 	}
 
-	@Inject(method = "has", at = @At("HEAD"), cancellable = true, remap = false)
+	@Inject(method = "has", at = @At("HEAD"), cancellable = true)
 	private void iris$addLanguageEntriesToTranslationChecks(String key, CallbackInfoReturnable<Boolean> cir) {
 		String override = iris$lookupOverriddenEntry(key);
 

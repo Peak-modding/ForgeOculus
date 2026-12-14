@@ -6,6 +6,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(GlStateManager.BooleanState.class)
 public interface BooleanStateAccessor {
-	@Accessor(value = "enabled", remap = false)
+	@Accessor("enabled")
 	boolean isEnabled();
 }

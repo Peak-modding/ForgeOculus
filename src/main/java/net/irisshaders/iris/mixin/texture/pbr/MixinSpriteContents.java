@@ -1,6 +1,5 @@
 package net.irisshaders.iris.mixin.texture.pbr;
 
-
 import net.irisshaders.iris.pbr.texture.PBRSpriteHolder;
 import net.irisshaders.iris.pbr.texture.SpriteContentsExtension;
 import net.minecraft.client.renderer.texture.SpriteContents;

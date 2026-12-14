@@ -6,17 +6,17 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(RenderStateShard.class)
 public interface RenderStateShardAccessor {
-	@Accessor(value = "NO_TRANSPARENCY", remap = false)
+	@Accessor("NO_TRANSPARENCY")
 	static RenderStateShard.TransparencyStateShard getNO_TRANSPARENCY() {
 		throw new AssertionError();
 	}
 
-	@Accessor(value = "GLINT_TRANSPARENCY", remap = false)
+	@Accessor("GLINT_TRANSPARENCY")
 	static RenderStateShard.TransparencyStateShard getGLINT_TRANSPARENCY() {
 		throw new AssertionError();
 	}
 
-	@Accessor(value = "CRUMBLING_TRANSPARENCY", remap = false)
+	@Accessor("CRUMBLING_TRANSPARENCY")
 	static RenderStateShard.TransparencyStateShard getCRUMBLING_TRANSPARENCY() {
 		throw new AssertionError();
 	}

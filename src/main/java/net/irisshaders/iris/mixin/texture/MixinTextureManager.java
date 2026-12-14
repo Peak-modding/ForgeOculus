@@ -17,15 +17,15 @@ import java.util.concurrent.Executor;
 public class MixinTextureManager {
 	@SuppressWarnings("UnresolvedMixinReference")
 	@Inject(method = {
-			"method_18167",
-			"lambda$reload$5"
-	}, at = @At("TAIL"), require = 1, remap = false)
+		"method_18167",
+		"lambda$reload$5"
+	}, at = @At("TAIL"), require = 1)
 	private void iris$onTailReloadLambda(ResourceManager resourceManager, Executor applyExecutor, CompletableFuture<?> future, Void void1, CallbackInfo ci) {
 		TextureFormatLoader.reload(resourceManager);
 		PBRTextureManager.INSTANCE.clear();
 	}
 
-	@Inject(method = "_dumpAllSheets(Ljava/nio/file/Path;)V", at = @At("RETURN"), remap = false)
+	@Inject(method = "_dumpAllSheets(Ljava/nio/file/Path;)V", at = @At("RETURN"))
 	private void iris$onInnerDumpTextures(Path path, CallbackInfo ci) {
 		PBRTextureManager.INSTANCE.dumpTextures(path);
 	}

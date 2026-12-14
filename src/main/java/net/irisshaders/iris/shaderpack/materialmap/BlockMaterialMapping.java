@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.platform.IrisPlatformHelpers;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -15,7 +16,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraftforge.fml.loading.FMLLoader;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,58 +42,60 @@ public class BlockMaterialMapping {
 
 	private static void addTag(TagEntry tagEntry, Object2IntMap<BlockState> idMap, int intId) {
 		List<TagKey<Block>> compatibleTags = BuiltInRegistries.BLOCK.getTagNames().filter(t -> t.location().getNamespace().equalsIgnoreCase(tagEntry.id().getNamespace()) &&
-				t.location().getPath().equalsIgnoreCase(tagEntry.id().getName())).toList();
+			t.location().getPath().equalsIgnoreCase(tagEntry.id().getName())).toList();
 
-		if (compatibleTags.isEmpty() && !FMLLoader.isProduction()) {
-			Iris.logger.warn("Failed to find the tag " + tagEntry.id());
+		if (compatibleTags.isEmpty()) {
+			if (IrisPlatformHelpers.getInstance().isDevelopmentEnvironment()) {
+				Iris.logger.warn("Failed to find the tag " + tagEntry.id());
+			}
 		} else if (compatibleTags.size() > 1) {
 			Iris.logger.fatal("You've broke the system; congrats. More than one tag matched " + tagEntry.id());
 		} else {
 			BuiltInRegistries.BLOCK.getTag(compatibleTags.getFirst()).get().forEach((block) -> {
-						Map<String, String> propertyPredicates = tagEntry.propertyPredicates();
+					Map<String, String> propertyPredicates = tagEntry.propertyPredicates();
 
-						if (propertyPredicates.isEmpty()) {
-							// Just add all the states if there aren't any predicates
-							for (BlockState state : block.value().getStateDefinition().getPossibleStates()) {
-								// NB: Using putIfAbsent means that the first successful mapping takes precedence
-								//     Needed for OptiFine parity:
-								//     https://github.com/IrisShaders/Iris/issues/1327
-								idMap.putIfAbsent(state, intId);
-							}
+					if (propertyPredicates.isEmpty()) {
+						// Just add all the states if there aren't any predicates
+						for (BlockState state : block.value().getStateDefinition().getPossibleStates()) {
+							// NB: Using putIfAbsent means that the first successful mapping takes precedence
+							//     Needed for OptiFine parity:
+							//     https://github.com/IrisShaders/Iris/issues/1327
+							idMap.putIfAbsent(state, intId);
+						}
+
+						return;
+					}
+
+					// As a result, we first collect each key=value pair in order to determine what properties we need to filter on.
+					// We already get this from BlockEntry, but we convert the keys to `Property`s to ensure they exist and to avoid
+					// string comparisons later.
+					Map<Property<?>, String> properties = new LinkedHashMap<>();
+					StateDefinition<Block, BlockState> stateManager = block.value().getStateDefinition();
+
+					propertyPredicates.forEach((key, value) -> {
+						Property<?> property = stateManager.getProperty(key);
+
+						if (property == null) {
+							Iris.logger.warn("Error while parsing the block ID map entry for tag \"" + "block." + intId + "\":");
+							Iris.logger.warn("- The block " + block.unwrapKey().get().location() + " has no property with the name " + key + ", ignoring!");
 
 							return;
 						}
 
-						// As a result, we first collect each key=value pair in order to determine what properties we need to filter on.
-						// We already get this from BlockEntry, but we convert the keys to `Property`s to ensure they exist and to avoid
-						// string comparisons later.
-						Map<Property<?>, String> properties = new LinkedHashMap<>();
-						StateDefinition<Block, BlockState> stateManager = block.value().getStateDefinition();
+						properties.put(property, value);
+					});
 
-						propertyPredicates.forEach((key, value) -> {
-							Property<?> property = stateManager.getProperty(key);
-
-							if (property == null) {
-								Iris.logger.warn("Error while parsing the block ID map entry for tag \"" + "block." + intId + "\":");
-								Iris.logger.warn("- The block " + block.unwrapKey().get().location() + " has no property with the name " + key + ", ignoring!");
-
-								return;
-							}
-
-							properties.put(property, value);
-						});
-
-						// Once we have a list of properties and their expected values, we iterate over every possible state of this
-						// block and check for ones that match the filters. This isn't particularly efficient, but it works!
-						for (BlockState state : stateManager.getPossibleStates()) {
-							if (checkState(state, properties)) {
-								// NB: Using putIfAbsent means that the first successful mapping takes precedence
-								//     Needed for OptiFine parity:
-								//     https://github.com/IrisShaders/Iris/issues/1327
-								idMap.putIfAbsent(state, intId);
-							}
+					// Once we have a list of properties and their expected values, we iterate over every possible state of this
+					// block and check for ones that match the filters. This isn't particularly efficient, but it works!
+					for (BlockState state : stateManager.getPossibleStates()) {
+						if (checkState(state, properties)) {
+							// NB: Using putIfAbsent means that the first successful mapping takes precedence
+							//     Needed for OptiFine parity:
+							//     https://github.com/IrisShaders/Iris/issues/1327
+							idMap.putIfAbsent(state, intId);
 						}
 					}
+				}
 			);
 		}
 	}

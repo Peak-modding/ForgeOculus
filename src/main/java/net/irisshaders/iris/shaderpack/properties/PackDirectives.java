@@ -1,13 +1,11 @@
 package net.irisshaders.iris.shaderpack.properties;
 
 import com.google.common.collect.ImmutableMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.irisshaders.iris.Iris;
-import net.irisshaders.iris.gl.buffer.ShaderStorageInfo;
 import net.irisshaders.iris.gl.texture.TextureScaleOverride;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.helpers.Tri;
@@ -15,7 +13,6 @@ import net.irisshaders.iris.shaderpack.parsing.DirectiveHolder;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 import org.joml.Vector2i;
 
-import java.util.Optional;
 import java.util.Set;
 
 public class PackDirectives {
@@ -54,8 +51,7 @@ public class PackDirectives {
 	private Object2ObjectMap<String, Object2BooleanMap<String>> explicitFlips = new Object2ObjectOpenHashMap<>();
 	private Object2ObjectMap<String, TextureScaleOverride> scaleOverrides = new Object2ObjectOpenHashMap<>();
 	private Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap;
-	private Int2ObjectArrayMap<ShaderStorageInfo> bufferObjects;
-	private Optional<ParticleRenderingSettings> particleRenderingSettings;
+	private ParticleRenderingSettings particleRenderingSettings;
 
 	private PackDirectives(Set<Integer> supportedRenderTargets, PackShadowDirectives packShadowDirectives) {
 		noiseTextureResolution = 256;
@@ -66,7 +62,6 @@ public class PackDirectives {
 		drynessHalfLife = 200.0f;
 		eyeBrightnessHalfLife = 10.0f;
 		centerDepthHalfLife = 1.0F;
-		bufferObjects = new Int2ObjectArrayMap<>();
 		renderTargetDirectives = new PackRenderTargetDirectives(supportedRenderTargets);
 		shadowDirectives = packShadowDirectives;
 	}
@@ -100,7 +95,6 @@ public class PackDirectives {
 		prepareBeforeShadow = properties.getPrepareBeforeShadow().orElse(false);
 		particleRenderingSettings = properties.getParticleRenderingSettings();
 		textureMap = properties.getCustomTexturePatching();
-		bufferObjects = properties.getBufferObjects();
 	}
 
 	PackDirectives(Set<Integer> supportedRenderTargets, PackDirectives directives) {
@@ -119,7 +113,6 @@ public class PackDirectives {
 		fallbackTex = directives.fallbackTex;
 		particleRenderingSettings = directives.particleRenderingSettings;
 		textureMap = directives.textureMap;
-		bufferObjects = directives.bufferObjects;
 	}
 
 	private static float clamp(float val, float lo, float hi) {
@@ -194,7 +187,7 @@ public class PackDirectives {
 		return sky;
 	}
 
-	public Optional<ParticleRenderingSettings> getParticleRenderingSettings() {
+	public ParticleRenderingSettings getParticleRenderingSettings() {
 		return particleRenderingSettings;
 	}
 
@@ -254,10 +247,6 @@ public class PackDirectives {
 		return shadowDirectives;
 	}
 
-	public Int2ObjectArrayMap<ShaderStorageInfo> getBufferObjects() {
-		return bufferObjects;
-	}
-
 	public boolean supportsColorCorrection() {
 		return supportsColorCorrection;
 	}
@@ -271,25 +260,25 @@ public class PackDirectives {
 		shadowDirectives.acceptDirectives(directives);
 
 		directives.acceptConstIntDirective("noiseTextureResolution",
-				noiseTextureResolution -> this.noiseTextureResolution = noiseTextureResolution);
+			noiseTextureResolution -> this.noiseTextureResolution = noiseTextureResolution);
 
 		directives.acceptConstFloatDirective("sunPathRotation",
-				sunPathRotation -> this.sunPathRotation = sunPathRotation);
+			sunPathRotation -> this.sunPathRotation = sunPathRotation);
 
 		directives.acceptConstFloatDirective("ambientOcclusionLevel",
-				ambientOcclusionLevel -> this.ambientOcclusionLevel = clamp(ambientOcclusionLevel, 0.0f, 1.0f));
+			ambientOcclusionLevel -> this.ambientOcclusionLevel = clamp(ambientOcclusionLevel, 0.0f, 1.0f));
 
 		directives.acceptConstFloatDirective("wetnessHalflife",
-				wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
+			wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
 
 		directives.acceptConstFloatDirective("drynessHalflife",
-				wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
+			wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
 
 		directives.acceptConstFloatDirective("eyeBrightnessHalflife",
-				eyeBrightnessHalfLife -> this.eyeBrightnessHalfLife = eyeBrightnessHalfLife);
+			eyeBrightnessHalfLife -> this.eyeBrightnessHalfLife = eyeBrightnessHalfLife);
 
 		directives.acceptConstFloatDirective("centerDepthHalflife",
-				centerDepthHalfLife -> this.centerDepthHalfLife = centerDepthHalfLife);
+			centerDepthHalfLife -> this.centerDepthHalfLife = centerDepthHalfLife);
 	}
 
 	public ImmutableMap<Integer, Boolean> getExplicitFlips(String pass) {
@@ -318,7 +307,7 @@ public class PackDirectives {
 				explicitFlips.put(index, shouldFlip);
 			} else {
 				Iris.logger.warn("Unknown buffer with ID " + buffer + " specified in flip directive for pass "
-						+ pass);
+					+ pass);
 			}
 		});
 

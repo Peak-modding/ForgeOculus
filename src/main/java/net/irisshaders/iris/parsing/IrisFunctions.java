@@ -493,20 +493,6 @@ public class IrisFunctions {
 									}
 								});
 							}
-
-							for (Type type : VectorType.AllVectorTypes) {
-								add("if", new AbstractTypedFunction(type, new Type[]{Type.Boolean, type, type}) {
-									@Override
-									public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
-										params[0].evaluateTo(context, functionReturn);
-
-										params[
-											functionReturn.booleanReturn ? 1 : 2
-											].evaluateTo(context, functionReturn);
-
-									}
-								});
-							}
 						}
 					}
 				}
@@ -691,13 +677,9 @@ public class IrisFunctions {
 
 		// casts
 		{
-			addImplicitCast(Type.Int, Type.Float, r -> {
-				r.floatReturn = r.intReturn;
-			});
+			addImplicitCast(Type.Int, Type.Float, r -> r.floatReturn = r.intReturn);
 			// this is actually done by round i think
-			addExplicitCast(Type.Float, Type.Int, r -> {
-				r.intReturn = (int) r.floatReturn;
-			});
+			addExplicitCast(Type.Float, Type.Int, r -> r.intReturn = (int) r.floatReturn);
 		}
 
 		// boolean functions

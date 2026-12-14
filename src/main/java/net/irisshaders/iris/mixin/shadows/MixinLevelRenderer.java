@@ -12,7 +12,8 @@ import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(LevelRenderer.class)
 public class MixinLevelRenderer implements CullingDataCache {
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	@Mutable
 	private ObjectArrayList<SectionRenderDispatcher.RenderSection> visibleSections;
 
@@ -20,9 +21,11 @@ public class MixinLevelRenderer implements CullingDataCache {
 	private ObjectArrayList<SectionRenderDispatcher.RenderSection> savedRenderChunks = new ObjectArrayList<>(69696);
 
 
-	@Shadow(remap = false)	private double prevCamRotX;
+	@Shadow
+	private double prevCamRotX;
 
-	@Shadow(remap = false)	private double prevCamRotY;
+	@Shadow
+	private double prevCamRotY;
 
 	@Unique
 	private double savedLastCameraX;

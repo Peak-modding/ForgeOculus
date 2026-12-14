@@ -6,9 +6,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(SpriteContents.FrameInfo.class)
 public interface SpriteContentsFrameInfoAccessor {
-	@Accessor(value = "index", remap = false)
+	@Accessor("index")
 	int getIndex();
 
-	@Accessor(value = "time", remap = false)
+	@Accessor("time")
 	int getTime();
 }

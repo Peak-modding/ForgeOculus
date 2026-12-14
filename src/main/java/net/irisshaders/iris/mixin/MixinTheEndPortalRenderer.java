@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.blockentity.TheEndPortalRenderer;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.TheEndPortalBlockEntity;
 import org.joml.Matrix3f;
-import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -29,17 +28,19 @@ public class MixinTheEndPortalRenderer {
 	@Unique
 	private static final float BLUE = 0.2f;
 
-	@Shadow(remap = false)	protected float getOffsetUp() {
+	@Shadow
+	protected float getOffsetUp() {
 		return 0.75F;
 	}
 
-	@Shadow(remap = false)	protected float getOffsetDown() {
+	@Shadow
+	protected float getOffsetDown() {
 		return 0.375F;
 	}
 
-	@Inject(method = "render", at = @At("HEAD"), cancellable = true, remap = false)
+	@Inject(method = "render(Lnet/minecraft/world/level/block/entity/TheEndPortalBlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V", at = @At("HEAD"), cancellable = true)
 	public void iris$onRender(TheEndPortalBlockEntity entity, float tickDelta, PoseStack poseStack, MultiBufferSource multiBufferSource, int light, int overlay, CallbackInfo ci) {
-		if (!Iris.getCurrentPack().isPresent()) {
+		if (Iris.getCurrentPack().isEmpty()) {
 			return;
 		}
 
@@ -111,19 +112,19 @@ public class MixinTheEndPortalRenderer {
 		float nz = direction.getStepZ();
 
 		vertexConsumer.addVertex(pose, x1, y1, z1).setColor(RED, GREEN, BLUE, 1.0f)
-				.setUv(0.0F + progress, 0.0F + progress).setOverlay(overlay).setLight(light)
-				.setNormal(pose, nx, ny, nz);
+			.setUv(0.0F + progress, 0.0F + progress).setOverlay(overlay).setLight(light)
+			.setNormal(pose, nx, ny, nz);
 
 		vertexConsumer.addVertex(pose, x2, y2, z2).setColor(RED, GREEN, BLUE, 1.0f)
-				.setUv(0.0F + progress, 0.2F + progress).setOverlay(overlay).setLight(light)
-				.setNormal(pose, nx, ny, nz);
+			.setUv(0.0F + progress, 0.2F + progress).setOverlay(overlay).setLight(light)
+			.setNormal(pose, nx, ny, nz);
 
 		vertexConsumer.addVertex(pose, x3, y3, z3).setColor(RED, GREEN, BLUE, 1.0f)
-				.setUv(0.2F + progress, 0.2F + progress).setOverlay(overlay).setLight(light)
-				.setNormal(pose, nx, ny, nz);
+			.setUv(0.2F + progress, 0.2F + progress).setOverlay(overlay).setLight(light)
+			.setNormal(pose, nx, ny, nz);
 
 		vertexConsumer.addVertex(pose, x4, y4, z4).setColor(RED, GREEN, BLUE, 1.0f)
-				.setUv(0.2F + progress, 0.0F + progress).setOverlay(overlay).setLight(light)
-				.setNormal(pose, nx, ny, nz);
+			.setUv(0.2F + progress, 0.0F + progress).setOverlay(overlay).setLight(light)
+			.setNormal(pose, nx, ny, nz);
 	}
 }

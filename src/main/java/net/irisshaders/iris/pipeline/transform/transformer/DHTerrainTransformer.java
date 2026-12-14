@@ -1,112 +1,78 @@
 package net.irisshaders.iris.pipeline.transform.transformer;
 
-import io.github.douira.glsl_transformer.ast.node.TranslationUnit;
-import io.github.douira.glsl_transformer.ast.node.type.qualifier.StorageQualifier;
-import io.github.douira.glsl_transformer.ast.query.Root;
-import io.github.douira.glsl_transformer.ast.transform.ASTInjectionPoint;
-import io.github.douira.glsl_transformer.ast.transform.ASTParser;
-import io.github.douira.glsl_transformer.util.Type;
-import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.shader.ShaderType;
+import net.irisshaders.iris.pipeline.transform.ShaderUnit;
 import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
+import org.taumc.glsl.Transformer;
 
-import static net.irisshaders.iris.pipeline.transform.transformer.CommonTransformer.addIfNotExists;
-
+/**
+ * Distant Horizons terrain path (TauMC port).
+ */
 public class DHTerrainTransformer {
-	public static void transform(
-		ASTParser t,
-		TranslationUnit tree,
-		Root root, Parameters parameters) {
-		CommonTransformer.transform(t, tree, root, parameters, false);
+	public static void transform(ShaderUnit unit, Parameters parameters, boolean core) {
+		CommonTransformer.transform(unit, parameters, false);
 
+		Transformer t = unit.t;
 
-		root.replaceExpressionMatches(t, CommonTransformer.glTextureMatrix0, "mat4(1.0)");
-		root.replaceExpressionMatches(t, CommonTransformer.glTextureMatrix1, "mat4(1.0)");
-		root.rename("gl_ProjectionMatrix", "iris_ProjectionMatrix");
+		unit.replaceReferences("gl_TextureMatrix[0]", "mat4(1.0)");
+		unit.replaceReferences("gl_TextureMatrix[1]", "mat4(1.0)");
+		t.rename("gl_ProjectionMatrix", "iris_ProjectionMatrix");
 
 		if (parameters.type.glShaderType == ShaderType.VERTEX) {
 			// Alias of gl_MultiTexCoord1 on 1.15+ for OptiFine
 			// See https://github.com/IrisShaders/Iris/issues/1149
-			root.rename("gl_MultiTexCoord2", "gl_MultiTexCoord1");
+			t.rename("gl_MultiTexCoord2", "gl_MultiTexCoord1");
 
-			root.replaceReferenceExpressions(t, "gl_MultiTexCoord0",
-				"vec4(0.0, 0.0, 0.0, 1.0)");
+			unit.replaceReferences("gl_MultiTexCoord0", "vec4(0.0, 0.0, 0.0, 1.0)");
+			unit.replaceReferences("gl_MultiTexCoord1", "vec4(_vert_tex_light_coord, 0.0, 1.0)");
 
-			root.replaceReferenceExpressions(t, "gl_MultiTexCoord1",
-				"vec4(_vert_tex_light_coord, 0.0, 1.0)");
-
-
-			// gl_MultiTexCoord0 and gl_MultiTexCoord1 are the only valid inputs (with
-			// gl_MultiTexCoord2 and gl_MultiTexCoord3 as aliases), other texture
-			// coordinates are not valid inputs.
-			CommonTransformer.replaceGlMultiTexCoordBounded(t, root, 4, 7);
+			// gl_MultiTexCoord0 and gl_MultiTexCoord1 are the only valid inputs
+			CommonTransformer.replaceGlMultiTexCoordBounded(unit, 4, 7);
 		}
 
-		root.rename("gl_Color", "_vert_color");
+		t.rename("gl_Color", "_vert_color");
 
 		if (parameters.type.glShaderType == ShaderType.VERTEX) {
-			root.replaceReferenceExpressions(t, "gl_Normal", "_vert_normal");
-
+			unit.replaceReferences("gl_Normal", "_vert_normal");
 		}
 
-		// TODO: Should probably add the normal matrix as a proper uniform that's
-		// computed on the CPU-side of things
-		root.replaceReferenceExpressions(t, "gl_NormalMatrix",
-			"iris_NormalMatrix");
-		tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
-			"uniform mat3 iris_NormalMatrix;");
+		unit.replaceReferences("gl_NormalMatrix", "iris_NormalMatrix");
+		unit.declare("uniform mat3 iris_NormalMatrix;");
+		unit.declare("uniform mat4 iris_ModelViewMatrixInverse;");
+		unit.declare("uniform mat4 iris_ProjectionMatrixInverse;");
 
-		tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
-			"uniform mat4 iris_ModelViewMatrixInverse;");
-
-		tree.parseAndInjectNode(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
-			"uniform mat4 iris_ProjectionMatrixInverse;");
-
-		Iris.logger.warn("Type is " + parameters.type);
-
-		// TODO: All of the transformed variants of the input matrices, preferably
-		// computed on the CPU side...
-		root.rename("gl_ModelViewMatrix", "iris_ModelViewMatrix");
-		root.rename("gl_ModelViewMatrixInverse", "iris_ModelViewMatrixInverse");
-		root.rename("gl_ProjectionMatrixInverse", "iris_ProjectionMatrixInverse");
+		t.rename("gl_ModelViewMatrix", "iris_ModelViewMatrix");
+		t.rename("gl_ModelViewMatrixInverse", "iris_ModelViewMatrixInverse");
+		t.rename("gl_ProjectionMatrixInverse", "iris_ProjectionMatrixInverse");
 
 		if (parameters.type.glShaderType == ShaderType.VERTEX) {
-			// TODO: Vaporwave-Shaderpack expects that vertex positions will be aligned to
-			// chunks.
-			if (root.identifierIndex.has("ftransform")) {
-				tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_FUNCTIONS,
-					"vec4 ftransform() { return gl_ModelViewProjectionMatrix * gl_Vertex; }");
+			if (unit.source.contains("ftransform") || t.containsCall("ftransform")) {
+				unit.declare("vec4 ftransform() { return gl_ModelViewProjectionMatrix * gl_Vertex; }");
 			}
-			tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
+			unit.declare(
 				"uniform mat4 iris_ProjectionMatrix;",
 				"uniform mat4 iris_ModelViewMatrix;",
-				// _draw_translation replaced with Chunks[_draw_id].offset.xyz
-				"vec4 getVertexPosition() { return vec4(modelOffset + _vert_position, 1.0); }");
-			root.replaceReferenceExpressions(t, "gl_Vertex", "getVertexPosition()");
+				"vec4 getVertexPosition() { return vec4(modelOffset + _vert_position, 1.0); }"
+			);
+			unit.replaceReferences("gl_Vertex", "getVertexPosition()");
 
-			// inject here so that _vert_position is available to the above. (injections
-			// inject in reverse order if performed piece-wise but in correct order if
-			// performed as an array of injections)
-			injectVertInit(t, tree, root, parameters);
+			// inject after the above so _vert_position is in scope for getVertexPosition
+			injectVertInit(unit);
 		} else {
-			tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
+			unit.declare(
 				"uniform mat4 iris_ModelViewMatrix;",
-				"uniform mat4 iris_ProjectionMatrix;");
+				"uniform mat4 iris_ProjectionMatrix;"
+			);
 		}
 
-		root.replaceReferenceExpressions(t, "gl_ModelViewProjectionMatrix",
+		unit.replaceReferences("gl_ModelViewProjectionMatrix",
 			"(iris_ProjectionMatrix * iris_ModelViewMatrix)");
 
-		CommonTransformer.applyIntelHd4000Workaround(root);
+		CommonTransformer.applyIntelHd4000Workaround(unit);
 	}
 
-	public static void injectVertInit(
-		ASTParser t,
-		TranslationUnit tree,
-		Root root,
-		Parameters parameters) {
-		tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_FUNCTIONS,
-			// translated from sodium's chunk_vertex.glsl
+	public static void injectVertInit(ShaderUnit unit) {
+		unit.declare(
 			"vec3 _vert_position;",
 			"vec2 _vert_tex_light_coord;",
 			"int dhMaterialId;",
@@ -133,10 +99,12 @@ public class DHTerrainTransformer {
 				"_vert_normal = irisNormals[irisExtra.y];" +
 				"dhMaterialId = int(irisExtra.x);" +
 				"_vert_tex_light_coord = vec2((float(lights/16u)+0.5) / 16.0, (mod(float(lights), 16.0)+0.5) / 16.0);" +
-				"_vert_color = iris_color; }");
-		addIfNotExists(root, t, tree, "iris_color", Type.F32VEC4, StorageQualifier.StorageType.IN);
-		addIfNotExists(root, t, tree, "vPosition", Type.U32VEC4, StorageQualifier.StorageType.IN);
-		addIfNotExists(root, t, tree, "irisExtra", Type.U32VEC4, StorageQualifier.StorageType.IN);
-		tree.prependMainFunctionBody(t, "_vert_init();");
+				"_vert_color = iris_color; }"
+		);
+
+		CommonTransformer.addIfNotExists(unit, "iris_color", "vec4", "in");
+		CommonTransformer.addIfNotExists(unit, "vPosition", "uvec4", "in");
+		CommonTransformer.addIfNotExists(unit, "irisExtra", "uvec4", "in");
+		unit.prependMain("_vert_init();");
 	}
 }

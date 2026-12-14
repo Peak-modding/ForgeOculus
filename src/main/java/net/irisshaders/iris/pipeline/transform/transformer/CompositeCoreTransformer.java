@@ -1,30 +1,37 @@
 package net.irisshaders.iris.pipeline.transform.transformer;
 
-import io.github.douira.glsl_transformer.ast.node.TranslationUnit;
-import io.github.douira.glsl_transformer.ast.query.Root;
-import io.github.douira.glsl_transformer.ast.transform.ASTParser;
 import net.irisshaders.iris.pipeline.transform.PatchShaderType;
+import net.irisshaders.iris.pipeline.transform.ShaderUnit;
 import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
+import org.taumc.glsl.Transformer;
 
+/**
+ * Composite / deferred pass, core profile.
+ *
+ * Port of the douira-based CompositeCoreTransformer onto TauMC. Like the douira
+ * version, this doesn't run CommonTransformer: the composite pass draws a
+ * fullscreen quad, so the vertex stage only needs the matrices and attributes
+ * the quad uses.
+ */
 public class CompositeCoreTransformer {
-	public static void transform(
-		ASTParser t,
-		TranslationUnit tree,
-		Root root,
-		Parameters parameters) {
-		CompositeDepthTransformer.transform(t, tree, root);
+	// Scales the quad projection from (0, 1) to (-1, 1)
+	private static final String QUAD_PROJECTION =
+			"mat4(vec4(2.0, 0.0, 0.0, 0.0), vec4(0.0, 2.0, 0.0, 0.0), vec4(0.0), vec4(-1.0, -1.0, 0.0, 1.0))";
+
+	public static void transform(ShaderUnit unit, Parameters parameters) {
+		CompositeDepthTransformer.transform(unit);
 
 		if (parameters.type == PatchShaderType.VERTEX) {
-			root.rename("vaPosition", "Position");
-			root.rename("vaUV0", "UV0");
-			root.replaceReferenceExpressions(t, "modelViewMatrix", "mat4(1.0)");
-			// This is used to scale the quad projection matrix from (0, 1) to (-1, 1).
-			root.replaceReferenceExpressions(t, "projectionMatrix",
-				"mat4(vec4(2.0, 0.0, 0.0, 0.0), vec4(0.0, 2.0, 0.0, 0.0), vec4(0.0), vec4(-1.0, -1.0, 0.0, 1.0))");
-			root.replaceReferenceExpressions(t, "modelViewMatrixInverse", "mat4(1.0)");
-			root.replaceReferenceExpressions(t, "projectionMatrixInverse",
-				"inverse(mat4(vec4(2.0, 0.0, 0.0, 0.0), vec4(0.0, 2.0, 0.0, 0.0), vec4(0.0), vec4(-1.0, -1.0, 0.0, 1.0)))");
-			root.replaceReferenceExpressions(t, "textureMatrix", "mat4(1.0)");
+			Transformer t = unit.t;
+
+			t.rename("vaPosition", "Position");
+			t.rename("vaUV0", "UV0");
+
+			unit.replaceReferences("modelViewMatrix", "mat4(1.0)");
+			unit.replaceReferences("projectionMatrix", QUAD_PROJECTION);
+			unit.replaceReferences("modelViewMatrixInverse", "mat4(1.0)");
+			unit.replaceReferences("projectionMatrixInverse", "inverse(" + QUAD_PROJECTION + ")");
+			unit.replaceReferences("textureMatrix", "mat4(1.0)");
 		}
 	}
 }

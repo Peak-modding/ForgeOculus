@@ -13,13 +13,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Sheets.class)
 public class MixinSheets {
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private static RenderType ARMOR_TRIMS_SHEET_TYPE;
 
-	@Inject(method = "<clinit>", at = @At("TAIL"), remap = false)
+	@Inject(method = "<clinit>", at = @At("TAIL"))
 	private static void setSheet(CallbackInfo ci) {
 		((BlendingStateHolder) ARMOR_TRIMS_SHEET_TYPE).setTransparencyType(TransparencyType.OPAQUE_DECAL);
 		((BlendingStateHolder) RenderType.textBackground()).setTransparencyType(TransparencyType.OPAQUE);
 		((BlendingStateHolder) RenderType.textBackgroundSeeThrough()).setTransparencyType(TransparencyType.OPAQUE);
+		((BlendingStateHolder) RenderType.dragonRaysDepth()).setTransparencyType(TransparencyType.DECAL);
 	}
 }

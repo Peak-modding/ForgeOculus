@@ -3,6 +3,7 @@ package net.irisshaders.iris.pipeline;
 import com.mojang.blaze3d.platform.GlStateManager;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
+import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.compat.embeddium.impl.oculus.EmbeddiumPrograms;
 import net.irisshaders.iris.features.FeatureFlags;
 import net.irisshaders.iris.gl.texture.TextureType;
@@ -12,7 +13,6 @@ import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.properties.CloudSetting;
 import net.irisshaders.iris.shaderpack.properties.ParticleRenderingSettings;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
-import net.irisshaders.iris.targets.RenderTargetStateListener;
 import net.irisshaders.iris.uniforms.FrameUpdateNotifier;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -62,11 +62,6 @@ public class VanillaRenderingPipeline implements WorldRenderingPipeline {
 	@Override
 	public WorldRenderingPhase getPhase() {
 		return WorldRenderingPhase.NONE;
-	}
-
-	@Override
-	public RenderTargetStateListener getRenderTargetStateListener() {
-		return RenderTargetStateListener.NOP;
 	}
 
 	@Override
@@ -220,6 +215,11 @@ public class VanillaRenderingPipeline implements WorldRenderingPipeline {
 	public float getSunPathRotation() {
 		// No sun tilt
 		return 0;
+	}
+
+	@Override
+	public DHCompat getDHCompat() {
+		return null;
 	}
 
 	@Override

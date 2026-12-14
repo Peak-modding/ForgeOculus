@@ -1,7 +1,5 @@
 package net.irisshaders.iris.api.v0;
 
-import net.irisshaders.iris.apiimpl.IrisApiV0Impl;
-
 import java.nio.ByteBuffer;
 import java.util.function.IntFunction;
 
@@ -16,7 +14,7 @@ public interface IrisApi {
 	 * @since API v0.0
 	 */
 	static IrisApi getInstance() {
-		return IrisApiV0Impl.INSTANCE;
+		return IrisApiInternal.INSTANCE;
 	}
 
 	/**
@@ -49,7 +47,7 @@ public interface IrisApi {
 	 * <p>Generally, mods won't need to call this function for much.
 	 * Mods should be fine with things being rendered multiple times
 	 * each frame from different camera perspectives. Often, there's
-	 * a better approach to fixing bugs than calling this function.
+	 * a	 better approach to fixing bugs than calling this function.
 	 *
 	 * <p>Pretty much the main legitimate use for this function that
 	 * I've seen is in a mod like Immersive Portals, where it has

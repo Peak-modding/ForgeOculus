@@ -2,8 +2,8 @@ package net.irisshaders.iris.mixin.texture;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.irisshaders.iris.Iris;
-import net.irisshaders.iris.texture.SpriteContentsExtension;
-import net.irisshaders.iris.texture.mipmap.CustomMipmapGenerator;
+import net.irisshaders.iris.pbr.SpriteContentsExtension;
+import net.irisshaders.iris.pbr.mipmap.CustomMipmapGenerator;
 import net.minecraft.client.renderer.texture.MipmapGenerator;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.SpriteTicker;
@@ -21,7 +21,7 @@ public class MixinSpriteContents implements SpriteContentsExtension {
 	@Nullable
 	private SpriteContents.Ticker createdTicker;
 
-	@Redirect(method = "increaseMipLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/MipmapGenerator;generateMipLevels([Lcom/mojang/blaze3d/platform/NativeImage;I)[Lcom/mojang/blaze3d/platform/NativeImage;"), remap = false)
+	@Redirect(method = "increaseMipLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/MipmapGenerator;generateMipLevels([Lcom/mojang/blaze3d/platform/NativeImage;I)[Lcom/mojang/blaze3d/platform/NativeImage;"))
 	private NativeImage[] iris$redirectMipmapGeneration(NativeImage[] nativeImages, int mipLevel) {
 		if (this instanceof CustomMipmapGenerator.Provider provider) {
 			CustomMipmapGenerator generator = provider.getMipmapGenerator();
@@ -36,7 +36,7 @@ public class MixinSpriteContents implements SpriteContentsExtension {
 		return MipmapGenerator.generateMipLevels(nativeImages, mipLevel);
 	}
 
-	@Inject(method = "createTicker()Lnet/minecraft/client/renderer/texture/SpriteTicker;", at = @At("RETURN"), remap = false)
+	@Inject(method = "createTicker()Lnet/minecraft/client/renderer/texture/SpriteTicker;", at = @At("RETURN"))
 	private void onReturnCreateTicker(CallbackInfoReturnable<SpriteTicker> cir) {
 		SpriteTicker ticker = cir.getReturnValue();
 		if (ticker instanceof SpriteContents.Ticker innerTicker) {

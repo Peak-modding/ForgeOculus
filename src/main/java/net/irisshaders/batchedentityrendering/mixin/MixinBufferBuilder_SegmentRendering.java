@@ -3,27 +3,31 @@ package net.irisshaders.batchedentityrendering.mixin;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import org.embeddedt.embeddium.api.memory.MemoryIntrinsics;
 import net.irisshaders.batchedentityrendering.impl.BufferBuilderExt;
-import org.lwjgl.system.MemoryUtil;
-import org.spongepowered.asm.mixin.*;
+import org.embeddedt.embeddium.api.memory.MemoryIntrinsics;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import java.nio.ByteBuffer;
 
 @Mixin(value = BufferBuilder.class, priority = 1010)
 public class MixinBufferBuilder_SegmentRendering implements BufferBuilderExt {
 	@Final
-	@Shadow(remap = false)	private ByteBufferBuilder buffer;
+	@Shadow
+	private ByteBufferBuilder buffer;
 
 	@Final
-	@Shadow(remap = false)	private VertexFormat format;
+	@Shadow
+	private VertexFormat format;
 
-	@Shadow(remap = false)	private int vertices;
-	@Shadow(remap = false)	@Final
+	@Shadow
+	private int vertices;
+
+	@Shadow
+	@Final
 	private int vertexSize;
 	@Unique
 	private boolean dupeNextVertex;
@@ -49,7 +53,7 @@ public class MixinBufferBuilder_SegmentRendering implements BufferBuilderExt {
 		++this.vertices;
 	}
 
-	@Inject(method = "endLastVertex", at = @At("RETURN"), remap = false)
+	@Inject(method = "endLastVertex", at = @At("RETURN"))
 	private void batchedentityrendering$onNext(CallbackInfo ci) {
 		if (dupeNextVertexAfter) {
 			dupeNextVertexAfter = false;

@@ -15,6 +15,4 @@ public class DHParameters extends Parameters {
 	public TextureStage getTextureStage() {
 		return TextureStage.GBUFFERS_AND_SHADOW;
 	}
-
-
 }

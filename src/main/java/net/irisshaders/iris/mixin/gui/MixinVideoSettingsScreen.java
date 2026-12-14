@@ -22,7 +22,8 @@ public abstract class MixinVideoSettingsScreen extends Screen {
 			value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/OptionsList;addSmall([Lnet/minecraft/client/OptionInstance;)V"
 		),
-		index = 0, remap = false)
+		index = 0
+	)
 	private OptionInstance<?>[] iris$addShaderPackScreenButton(OptionInstance<?>[] $$0) {
 		OptionInstance<?>[] options = new OptionInstance[$$0.length + 2];
 		System.arraycopy($$0, 0, options, 0, $$0.length);

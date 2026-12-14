@@ -20,40 +20,41 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 // This is a modified version of a mixin in Sodium, with a check for if a shader pack is active.
 @Mixin(LevelRenderer.class)
 public class MixinLevelRenderer_Sky {
-    @Shadow(remap = false)    @Final
-    private Minecraft minecraft;
+	@Shadow
+	@Final
+	private Minecraft minecraft;
 
-    /**
-     * <p>Prevents the sky layer from rendering when the fog distance is reduced
-     * from the default. This helps prevent situations where the sky can be seen
-     * through chunks culled by fog occlusion. This also fixes the vanilla issue
-     * <a href="https://bugs.mojang.com/browse/MC-152504">MC-152504</a> since it
-     * is also caused by being able to see the sky through invisible chunks.</p>
-     *
-     * <p>However, this fix comes with some caveats. When underwater, it becomes
-     * impossible to see the sun, stars, and moon since the sky is not rendered.
-     * While this does not exactly match the vanilla game, it is consistent with
-     * what Bedrock Edition does, so it can be considered vanilla-style. This is
-     * also more "correct" in the sense that underwater fog is applied to chunks
-     * outside of water, so the fog should also be covering the sun and sky.</p>
-     *
-     * <p>When updating Sodium to new releases of the game, please check for new
-     * ways the fog can be reduced in {@link FogRenderer#setupFog}.</p>
-     */
-    @Inject(method = "renderSky", at = @At("HEAD"), cancellable = true, remap = false)
-    private void preRenderSky(Matrix4f matrix4f, Matrix4f matrix4f2, float f, Camera camera, boolean bl, Runnable runnable, CallbackInfo ci) {
-        if (Iris.getCurrentPack().isEmpty()) {
-            Vec3 cameraPosition = camera.getPosition();
-            Entity cameraEntity = camera.getEntity();
+	/**
+	 * <p>Prevents the sky layer from rendering when the fog distance is reduced
+	 * from the default. This helps prevent situations where the sky can be seen
+	 * through chunks culled by fog occlusion. This also fixes the vanilla issue
+	 * <a href="https://bugs.mojang.com/browse/MC-152504">MC-152504</a> since it
+	 * is also caused by being able to see the sky through invisible chunks.</p>
+	 *
+	 * <p>However, this fix comes with some caveats. When underwater, it becomes
+	 * impossible to see the sun, stars, and moon since the sky is not rendered.
+	 * While this does not exactly match the vanilla game, it is consistent with
+	 * what Bedrock Edition does, so it can be considered vanilla-style. This is
+	 * also more "correct" in the sense that underwater fog is applied to chunks
+	 * outside of water, so the fog should also be covering the sun and sky.</p>
+	 *
+	 * <p>When updating Sodium to new releases of the game, please check for new
+	 * ways the fog can be reduced in {@link FogRenderer#setupFog}.</p>
+	 */
+	@Inject(method = "renderSky", at = @At("HEAD"), cancellable = true)
+	private void preRenderSky(Matrix4f matrix4f, Matrix4f matrix4f2, float f, Camera camera, boolean bl, Runnable runnable, CallbackInfo ci) {
+		if (Iris.getCurrentPack().isEmpty()) {
+			Vec3 cameraPosition = camera.getPosition();
+			Entity cameraEntity = camera.getEntity();
 
-            boolean isSubmersed = camera.getFluidInCamera() != FogType.NONE;
-            boolean blockSky = ((LevelRendererAccessor) Minecraft.getInstance().levelRenderer).invokeDoesMobEffectBlockSky(camera);
-            boolean useThickFog = this.minecraft.level.effects().isFoggyAt(Mth.floor(cameraPosition.x()),
-                    Mth.floor(cameraPosition.y())) || this.minecraft.gui.getBossOverlay().shouldCreateWorldFog();
+			boolean isSubmersed = camera.getFluidInCamera() != FogType.NONE;
+			boolean blockSky = ((LevelRendererAccessor) Minecraft.getInstance().levelRenderer).invokeDoesMobEffectBlockSky(camera);
+			boolean useThickFog = this.minecraft.level.effects().isFoggyAt(Mth.floor(cameraPosition.x()),
+				Mth.floor(cameraPosition.y())) || this.minecraft.gui.getBossOverlay().shouldCreateWorldFog();
 
-            if (isSubmersed || blockSky || useThickFog) {
-                ci.cancel();
-            }
-        }
-    }
+			if (isSubmersed || blockSky || useThickFog) {
+				ci.cancel();
+			}
+		}
+	}
 }

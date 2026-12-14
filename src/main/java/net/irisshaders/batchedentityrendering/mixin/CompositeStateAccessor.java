@@ -7,6 +7,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(RenderType.CompositeState.class)
 public interface CompositeStateAccessor {
-	@Accessor(value = "transparencyState", remap = false)
+	@Accessor("transparencyState")
 	RenderStateShard.TransparencyStateShard getTransparency();
+
+	@Accessor("depthTestState")
+    RenderStateShard.DepthTestStateShard getDepth();
 }

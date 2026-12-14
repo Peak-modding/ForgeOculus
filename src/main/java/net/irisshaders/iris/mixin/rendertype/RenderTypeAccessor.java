@@ -6,6 +6,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(RenderType.class)
 public interface RenderTypeAccessor {
-	@Accessor(value = "sortOnUpload", remap = false)
+	@Accessor("sortOnUpload")
 	boolean shouldSortOnUpload();
 }

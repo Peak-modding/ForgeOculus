@@ -2,6 +2,7 @@ package net.irisshaders.iris.uniforms;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.gl.state.FogMode;
 import net.irisshaders.iris.gl.state.StateUpdateNotifiers;
 import net.irisshaders.iris.gl.uniform.DynamicUniformHolder;
@@ -132,38 +133,41 @@ public final class CommonUniforms {
 		SmoothedVec2f eyeBrightnessSmooth = new SmoothedVec2f(directives.getEyeBrightnessHalfLife(), directives.getEyeBrightnessHalfLife(), CommonUniforms::getEyeBrightness, updateNotifier);
 
 		uniforms
-				.uniform1b(PER_FRAME, "hideGUI", () -> client.options.hideGui)
-				.uniform1b(PER_FRAME, "isRightHanded", () -> client.options.mainHand().get() == HumanoidArm.RIGHT)
-				.uniform1i(PER_FRAME, "isEyeInWater", CommonUniforms::isEyeInWater)
-				.uniform1f(PER_FRAME, "blindness", CommonUniforms::getBlindness)
-				.uniform1f(PER_FRAME, "darknessFactor", CommonUniforms::getDarknessFactor)
-				.uniform1f(PER_FRAME, "darknessLightFactor", CapturedRenderingState.INSTANCE::getDarknessLightFactor)
-				.uniform1f(PER_FRAME, "nightVision", CommonUniforms::getNightVision)
-				.uniform1b(PER_FRAME, "is_sneaking", CommonUniforms::isSneaking)
-				.uniform1b(PER_FRAME, "is_sprinting", CommonUniforms::isSprinting)
-				.uniform1b(PER_FRAME, "is_hurt", CommonUniforms::isHurt)
-				.uniform1b(PER_FRAME, "is_invisible", CommonUniforms::isInvisible)
-				.uniform1b(PER_FRAME, "is_burning", CommonUniforms::isBurning)
-				.uniform1b(PER_FRAME, "is_on_ground", CommonUniforms::isOnGround)
-				// TODO: Do we need to clamp this to avoid fullbright breaking shaders? Or should shaders be able to detect
-				//       that the player is trying to turn on fullbright?
-				.uniform1f(PER_FRAME, "screenBrightness", () -> client.options.gamma().get())
-				// just a dummy value for shaders where entityColor isn't supplied through a vertex attribute (and thus is
-				// not available) - suppresses warnings. See AttributeShaderTransformer for the actual entityColor code.
-				.uniform4f(ONCE, "entityColor", () -> new Vector4f(0, 0, 0, 0))
-				.uniform1i(ONCE, "blockEntityId", () -> -1)
-				.uniform1i(ONCE, "currentRenderedItemId", () -> -1)
-				.uniform1f(ONCE, "pi", () -> Math.PI)
-				.uniform1f(PER_TICK, "playerMood", CommonUniforms::getPlayerMood)
-				.uniform1f(PER_TICK, "constantMood", CommonUniforms::getConstantMood)
-				.uniform2i(PER_FRAME, "eyeBrightness", CommonUniforms::getEyeBrightness)
-				.uniform2i(PER_FRAME, "eyeBrightnessSmooth", () -> {
-					Vector2f smoothed = eyeBrightnessSmooth.get();
-					return new Vector2i((int) smoothed.x(), (int) smoothed.y());
-				})
-				.uniform1f(PER_TICK, "rainStrength", CommonUniforms::getRainStrength)
-				.uniform1f(PER_TICK, "wetness", new SmoothedFloat(directives.getWetnessHalfLife(), directives.getDrynessHalfLife(), CommonUniforms::getRainStrength, updateNotifier))
-				.uniform3d(PER_FRAME, "skyColor", CommonUniforms::getSkyColor);
+			.uniform1b(PER_FRAME, "hideGUI", () -> client.options.hideGui)
+			.uniform1b(PER_FRAME, "isRightHanded", () -> client.options.mainHand().get() == HumanoidArm.RIGHT)
+			.uniform1i(PER_FRAME, "isEyeInWater", CommonUniforms::isEyeInWater)
+			.uniform1f(PER_FRAME, "blindness", CommonUniforms::getBlindness)
+			.uniform1f(PER_FRAME, "darknessFactor", CommonUniforms::getDarknessFactor)
+			.uniform1f(PER_FRAME, "darknessLightFactor", CapturedRenderingState.INSTANCE::getDarknessLightFactor)
+			.uniform1f(PER_FRAME, "nightVision", CommonUniforms::getNightVision)
+			.uniform1b(PER_FRAME, "is_sneaking", CommonUniforms::isSneaking)
+			.uniform1b(PER_FRAME, "is_sprinting", CommonUniforms::isSprinting)
+			.uniform1b(PER_FRAME, "is_hurt", CommonUniforms::isHurt)
+			.uniform1b(PER_FRAME, "is_invisible", CommonUniforms::isInvisible)
+			.uniform1b(PER_FRAME, "is_burning", CommonUniforms::isBurning)
+			.uniform1b(PER_FRAME, "is_on_ground", CommonUniforms::isOnGround)
+			// TODO: Do we need to clamp this to avoid fullbright breaking shaders? Or should shaders be able to detect
+			//       that the player is trying to turn on fullbright?
+			.uniform1f(PER_FRAME, "screenBrightness", () -> client.options.gamma().get())
+			// just a dummy value for shaders where entityColor isn't supplied through a vertex attribute (and thus is
+			// not available) - suppresses warnings. See AttributeShaderTransformer for the actual entityColor code.
+			.uniform4f(ONCE, "entityColor", () -> new Vector4f(0, 0, 0, 0))
+			.uniform1i(ONCE, "blockEntityId", () -> -1)
+			.uniform1i(ONCE, "currentRenderedItemId", () -> -1)
+			.uniform1f(ONCE, "pi", () -> Math.PI)
+			.uniform1f(PER_TICK, "playerMood", CommonUniforms::getPlayerMood)
+			.uniform1f(PER_TICK, "constantMood", CommonUniforms::getConstantMood)
+			.uniform2i(PER_FRAME, "eyeBrightness", CommonUniforms::getEyeBrightness)
+			.uniform2i(PER_FRAME, "eyeBrightnessSmooth", () -> {
+				Vector2f smoothed = eyeBrightnessSmooth.get();
+				return new Vector2i((int) smoothed.x(), (int) smoothed.y());
+			})
+			.uniform1f(PER_TICK, "rainStrength", CommonUniforms::getRainStrength)
+			.uniform1f(PER_TICK, "wetness", new SmoothedFloat(directives.getWetnessHalfLife(), directives.getDrynessHalfLife(), CommonUniforms::getRainStrength, updateNotifier))
+			.uniform3d(PER_FRAME, "skyColor", CommonUniforms::getSkyColor)
+			.uniform1f(PER_FRAME, "dhFarPlane", DHCompat::getFarPlane)
+			.uniform1f(PER_FRAME, "dhNearPlane", DHCompat::getNearPlane)
+			.uniform1i(PER_FRAME, "dhRenderDistance", DHCompat::getRenderDistance);
 	}
 
 	private static boolean isOnGround() {
@@ -216,7 +220,7 @@ public final class CommonUniforms {
 		}
 
 		return JomlConversions.fromVec3(client.level.getSkyColor(client.cameraEntity.position(),
-				CapturedRenderingState.INSTANCE.getTickDelta()));
+			CapturedRenderingState.INSTANCE.getTickDelta()));
 	}
 
 	static float getBlindness() {
@@ -278,7 +282,7 @@ public final class CommonUniforms {
 
 		// Note: Ensure this is in the range of 0 to 1 - some custom servers send out of range values.
 		return Math.clamp(0.0F, 1.0F,
-				client.level.getRainLevel(CapturedRenderingState.INSTANCE.getTickDelta()));
+			client.level.getRainLevel(CapturedRenderingState.INSTANCE.getTickDelta()));
 	}
 
 	private static Vector2i getEyeBrightness() {
@@ -310,7 +314,7 @@ public final class CommonUniforms {
 				//
 				// See: https://github.com/apace100/apoli/blob/320b0ef547fbbf703de7154f60909d30366f6500/src/main/java/io/github/apace100/apoli/mixin/GameRendererMixin.java#L153
 				float nightVisionStrength =
-						GameRenderer.getNightVisionScale(livingEntity, CapturedRenderingState.INSTANCE.getTickDelta());
+					GameRenderer.getNightVisionScale(livingEntity, CapturedRenderingState.INSTANCE.getTickDelta());
 
 				if (nightVisionStrength > 0) {
 					// Just protecting against potential weird mod behavior

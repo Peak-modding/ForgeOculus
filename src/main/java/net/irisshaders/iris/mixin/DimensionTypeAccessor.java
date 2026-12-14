@@ -8,8 +8,10 @@ import java.util.OptionalLong;
 
 @Mixin(DimensionType.class)
 public interface DimensionTypeAccessor {
-	@Accessor(remap = false)	OptionalLong getFixedTime();
+	@Accessor
+	OptionalLong getFixedTime();
 
-	@Accessor(remap = false)	float getAmbientLight();
+	@Accessor
+	float getAmbientLight();
 
 }

@@ -7,24 +7,27 @@ import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(ByteBufferBuilder.class)
 public abstract class MixinByteBufferBuilder implements MemoryTrackingBuffer {
-    @Shadow(remap = false)    private int capacity;
+	@Shadow
+	private int capacity;
 
-    @Shadow(remap = false)    private int writeOffset;
+	@Shadow
+	private int writeOffset;
 
-    @Shadow(remap = false)    public abstract void close();
+	@Shadow
+	public abstract void close();
 
-    @Override
-    public long getAllocatedSize() {
-        return this.capacity;
-    }
+	@Override
+	public long getAllocatedSize() {
+		return this.capacity;
+	}
 
-    @Override
-    public long getUsedSize() {
-        return this.writeOffset;
-    }
+	@Override
+	public long getUsedSize() {
+		return this.writeOffset;
+	}
 
-    @Override
-    public void freeAndDeleteBuffer() {
-        this.close();
-    }
+	@Override
+	public void freeAndDeleteBuffer() {
+		this.close();
+	}
 }

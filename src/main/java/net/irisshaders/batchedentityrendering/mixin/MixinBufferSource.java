@@ -12,10 +12,12 @@ import java.util.SequencedMap;
 
 @Mixin(MultiBufferSource.BufferSource.class)
 public class MixinBufferSource implements MemoryTrackingBuffer {
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	protected ByteBufferBuilder sharedBuffer;
 
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	protected SequencedMap<RenderType, ByteBufferBuilder> fixedBuffers;
 
 	@Override

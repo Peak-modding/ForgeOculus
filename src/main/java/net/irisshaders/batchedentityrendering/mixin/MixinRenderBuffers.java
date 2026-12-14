@@ -5,11 +5,10 @@ import net.irisshaders.batchedentityrendering.impl.FullyBufferedMultiBufferSourc
 import net.irisshaders.batchedentityrendering.impl.MemoryTrackingBuffer;
 import net.irisshaders.batchedentityrendering.impl.MemoryTrackingRenderBuffers;
 import net.irisshaders.batchedentityrendering.impl.RenderBuffersExt;
-import net.minecraft.client.renderer.SectionBufferBuilderPack;
-import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.OutlineBufferSource;
 import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,16 +27,19 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 	private int begins = 0;
 	@Unique
 	private int maxBegins = 0;
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private MultiBufferSource.BufferSource bufferSource;
 
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private MultiBufferSource.BufferSource crumblingBufferSource;
 
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private SectionBufferBuilderPack fixedBufferPack;
 
-	@Inject(method = "bufferSource", at = @At("HEAD"), cancellable = true, remap = false)
+	@Inject(method = "bufferSource", at = @At("HEAD"), cancellable = true)
 	private void batchedentityrendering$replaceBufferSource(CallbackInfoReturnable<MultiBufferSource.BufferSource> cir) {
 		if (begins == 0) {
 			return;
@@ -46,7 +48,7 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 		cir.setReturnValue(buffered);
 	}
 
-	@Inject(method = "crumblingBufferSource", at = @At("HEAD"), cancellable = true, remap = false)
+	@Inject(method = "crumblingBufferSource", at = @At("HEAD"), cancellable = true)
 	private void batchedentityrendering$replaceCrumblingBufferSource(CallbackInfoReturnable<MultiBufferSource.BufferSource> cir) {
 		if (begins == 0) {
 			return;
@@ -64,7 +66,7 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 		cir.setReturnValue(buffered.getUnflushableWrapper());
 	}
 
-	@Inject(method = "outlineBufferSource", at = @At("HEAD"), cancellable = true, remap = false)
+	@Inject(method = "outlineBufferSource", at = @At("HEAD"), cancellable = true)
 	private void batchedentityrendering$replaceOutlineBufferSource(CallbackInfoReturnable<OutlineBufferSource> provider) {
 		if (begins == 0) {
 			return;

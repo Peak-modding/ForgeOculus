@@ -10,10 +10,8 @@ public class BufferSegmentRenderer {
 	 * Sets up the render type, draws the buffer, and then tears down the render type.
 	 */
 	public void draw(BufferSegment segment) {
-		if (segment.meshdata() != null) {
-			segment.type().setupRenderState();
-			drawInner(segment);
-			segment.type().clearRenderState();
+		if (segment.meshData() != null) {
+			segment.type().draw(segment.meshData());
 		}
 	}
 
@@ -21,6 +19,6 @@ public class BufferSegmentRenderer {
 	 * Like draw(), but it doesn't setup / tear down the render type.
 	 */
 	public void drawInner(BufferSegment segment) {
-		BufferUploader.drawWithShader(segment.meshdata());
+		BufferUploader.drawWithShader(segment.meshData());
 	}
 }

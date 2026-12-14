@@ -1,12 +1,12 @@
 package net.irisshaders.batchedentityrendering.impl;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.objects.Object2ObjectSortedMaps;
 import net.irisshaders.batchedentityrendering.impl.ordering.GraphTranslucencyRenderOrderManager;
 import net.irisshaders.batchedentityrendering.impl.ordering.RenderOrderManager;
 import net.irisshaders.iris.layer.WrappingMultiBufferSource;
+import net.irisshaders.iris.vertices.ImmediateState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -57,6 +57,10 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		this.segmentRenderer = new BufferSegmentRenderer();
 		this.unflushableWrapper = new UnflushableWrapper(this);
 		this.wrappingFunctionStack = new ArrayList<>();
+	}
+
+	private static long toMib(long x) {
+		return x / 1024L / 1024L;
 	}
 
 	@Override
@@ -133,16 +137,29 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		profiler.push("draw buffers");
 
 		for (RenderType type : renderOrder) {
-			type.setupRenderState();
+			if (!typeToSegment.containsKey(type)) continue;
 
+			var segments = typeToSegment.getOrDefault(type, Collections.emptyList());
 			renderTypes += 1;
 
-			for (BufferSegment segment : typeToSegment.getOrDefault(type, Collections.emptyList())) {
-				segmentRenderer.drawInner(segment);
+
+			type.setupRenderState();
+			ImmediateState.mergeRendering = true;
+
+
+			for (BufferSegment segment : segments) {
+				segment.type().draw(segment.meshData());
 				drawCalls += 1;
 			}
 
 			type.clearRenderState();
+		}
+		ImmediateState.mergeRendering = false;
+
+		int targetClearTime = getTargetClearTime();
+
+		for (SegmentedBufferBuilder builder : builders) {
+			builder.clearBuffers(targetClearTime);
 		}
 
 		profiler.popPush("reset");
@@ -168,12 +185,18 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 			types.add(type);
 
-			type.setupRenderState();
+			if (!typeToSegment.containsKey(type)) continue;
 
+			var segments = typeToSegment.getOrDefault(type, Collections.emptyList());
 			renderTypes += 1;
 
-			for (BufferSegment segment : typeToSegment.getOrDefault(type, Collections.emptyList())) {
-				segmentRenderer.drawInner(segment);
+
+			type.setupRenderState();
+			ImmediateState.mergeRendering = true;
+
+
+			for (BufferSegment segment : segments) {
+				segment.type().draw(segment.meshData());
 				drawCalls += 1;
 			}
 
@@ -181,12 +204,25 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 			type.clearRenderState();
 		}
+		ImmediateState.mergeRendering = false;
 
 		profiler.popPush("reset type " + transparencyType);
 
 		renderOrder.removeAll(types);
 
 		profiler.pop();
+	}
+
+	private int getTargetClearTime() {
+		long sizeInMiB = toMib(getAllocatedSize());
+
+		if (sizeInMiB > 5000) { // Over 5GB of RAM used.
+			return 1000; // Be extremely aggressive; 1 second per buffer.
+		} else if (sizeInMiB > 1000) { // Over 1GB of RAM used.
+			return 5000; // Wait 5 seconds.
+		} else {
+			return 10000; // we chillin; 10 seconds.
+		}
 	}
 
 	public int getDrawCalls() {
@@ -213,7 +249,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 	@Override
 	public long getAllocatedSize() {
-		int size = 0;
+		long size = 0;
 
 		for (SegmentedBufferBuilder builder : builders) {
 			size += builder.getAllocatedSize();
@@ -224,19 +260,13 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 	@Override
 	public long getUsedSize() {
-		int size = 0;
+		long size = 0;
 
 		for (SegmentedBufferBuilder builder : builders) {
 			size += builder.getUsedSize();
 		}
 
 		return size;
-	}
-
-	public void weAreOutOfMemory() {
-		for (SegmentedBufferBuilder builder : builders) {
-			builder.lastDitchAttempt();
-		}
 	}
 
 	@Override
@@ -275,7 +305,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		if (this.wrappingFunctionStack.isEmpty()) {
 			this.wrappingFunction = null;
 		} else {
-			this.wrappingFunction = this.wrappingFunctionStack.remove(this.wrappingFunctionStack.size() - 1);
+			this.wrappingFunction = this.wrappingFunctionStack.removeLast();
 		}
 	}
 
@@ -283,6 +313,12 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 	public void assertWrapStackEmpty() {
 		if (!this.wrappingFunctionStack.isEmpty() || this.wrappingFunction != null) {
 			throw new IllegalStateException("Wrapping function stack not empty!");
+		}
+	}
+
+	public void weAreOutOfMemory() {
+		for (SegmentedBufferBuilder builder : builders) {
+			builder.lastDitchAttempt();
 		}
 	}
 

@@ -89,20 +89,20 @@ public class PropertiesPreprocessor {
 		// line continuations (see PreprocessorTest#testWeirdPropertiesLineContinuation)
 		// Required for Voyager Shader
 		source = Arrays.stream(source.split("\\R")).map(String::trim).filter(s -> !s.isBlank())
-				.map(line -> {
-					if (line.startsWith("#")) {
-						for (PreprocessorCommand command : PreprocessorCommand.values()) {
-							if (line.startsWith("#" + (command.name().replace("PP_", "").toLowerCase(Locale.ROOT)))) {
-								return line;
-							}
+			.map(line -> {
+				if (line.startsWith("#")) {
+					for (PreprocessorCommand command : PreprocessorCommand.values()) {
+						if (line.startsWith("#" + (command.name().replace("PP_", "").toLowerCase(Locale.ROOT)))) {
+							return line;
 						}
-						return "";
 					}
-					// In PropertyCollectingListener we suppress "unknown preprocessor directive errors" and
-					// assume the line to be a comment, since in .properties files `#` also functions as a comment
-					// marker.
-					return line.replace("#", "");
-				}).collect(Collectors.joining("\n")) + "\n";
+					return "";
+				}
+				// In PropertyCollectingListener we suppress "unknown preprocessor directive errors" and
+				// assume the line to be a comment, since in .properties files `#` also functions as a comment
+				// marker.
+				return line.replace("#", "");
+			}).collect(Collectors.joining("\n")) + "\n";
 		// TODO: This is a horrible fix to trick the preprocessor into not seeing the backslashes during processing. We need a better way to do this.
 		source = source.replace("\\", "IRIS_PASSTHROUGHBACKSLASH");
 
@@ -145,7 +145,7 @@ public class PropertiesPreprocessor {
 		Map<String, String> stringValues = new HashMap<>();
 
 		shaderPackOptions.getOptionSet().getStringOptions().forEach(
-				(optionName, value) -> stringValues.put(optionName, shaderPackOptions.getOptionValues().getStringValueOrDefault(optionName)));
+			(optionName, value) -> stringValues.put(optionName, shaderPackOptions.getOptionValues().getStringValueOrDefault(optionName)));
 
 		return stringValues;
 	}

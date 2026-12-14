@@ -1,6 +1,5 @@
 package net.irisshaders.iris.pipeline.transform.parameter;
 
-import io.github.douira.glsl_transformer.ast.transform.JobParameters;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.texture.TextureType;
@@ -9,14 +8,21 @@ import net.irisshaders.iris.pipeline.transform.Patch;
 import net.irisshaders.iris.pipeline.transform.PatchShaderType;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 
-public abstract class Parameters implements JobParameters {
-	public Patch patch;
+/**
+ * Patch parameters. Used as part of the transform cache key, so everything in
+ * here must have a working equals/hashCode and must not change after use
+ * (except {@link #type} and {@link #name}, which are set by TransformPatcher
+ * and cleared/ignored for caching).
+ */
+public abstract class Parameters {
+	public final Patch patch;
 	private final Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap;
-	public PatchShaderType type; // may only be set by TransformPatcher
-	// WARNING: adding new fields requires updating hashCode and equals methods!
+	/** May only be set by TransformPatcher while transforming. */
+	public PatchShaderType type;
+	/** Shader name; set by TransformPatcher. Not part of hash/equals. */
+	public String name;
 
-	// name of the shader, this should not be part of hash/equals
-	public String name; // set by TransformPatcher
+	// WARNING: adding new fields requires updating hashCode and equals methods!
 
 	public Parameters(Patch patch, Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
 		this.patch = patch;
@@ -38,7 +44,6 @@ public abstract class Parameters implements JobParameters {
 		final int prime = 31;
 		int result = 1;
 		result = prime * result + ((patch == null) ? 0 : patch.hashCode());
-		result = prime * result + ((type == null) ? 0 : type.hashCode());
 		result = prime * result + ((textureMap == null) ? 0 : textureMap.hashCode());
 		return result;
 	}
@@ -53,8 +58,6 @@ public abstract class Parameters implements JobParameters {
 			return false;
 		Parameters other = (Parameters) obj;
 		if (patch != other.patch)
-			return false;
-		if (type != other.type)
 			return false;
 		if (textureMap == null) {
 			return other.textureMap == null;

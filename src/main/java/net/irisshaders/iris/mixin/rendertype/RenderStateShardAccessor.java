@@ -6,11 +6,11 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(RenderStateShard.class)
 public interface RenderStateShardAccessor {
-	@Accessor(value = "TRANSLUCENT_TRANSPARENCY", remap = false)
+	@Accessor("TRANSLUCENT_TRANSPARENCY")
 	static RenderStateShard.TransparencyStateShard getTranslucentTransparency() {
 		throw new AssertionError();
 	}
 
-	@Accessor(value = "name", remap = false)
+	@Accessor("name")
 	String getName();
 }

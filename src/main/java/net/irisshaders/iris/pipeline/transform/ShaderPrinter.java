@@ -1,7 +1,7 @@
 package net.irisshaders.iris.pipeline.transform;
 
 import net.irisshaders.iris.Iris;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.irisshaders.iris.platform.IrisPlatformHelpers;
 import org.apache.commons.io.FilenameUtils;
 
 import java.io.IOException;
@@ -12,12 +12,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-
 /**
  * Static class that deals with printing the patched_shader folder.
  */
 public class ShaderPrinter {
-	private static final Path debugOutDir = FMLPaths.GAMEDIR.get().resolve("patched_shaders");
+	private static final Path debugOutDir = IrisPlatformHelpers.getInstance().getGameDir().resolve("patched_shaders");
 	private static boolean outputLocationCleared = false;
 	private static int programCounter = 0;
 
@@ -119,9 +118,7 @@ public class ShaderPrinter {
 				if (!outputLocationCleared) {
 					try {
 						if (Files.exists(debugOutDir)) {
-							try (Stream<Path> stream = Files.list(debugOutDir).filter(s -> {
-								return !FilenameUtils.getExtension(s.toString()).contains("properties");
-							})) {
+							try (Stream<Path> stream = Files.list(debugOutDir).filter(s -> !FilenameUtils.getExtension(s.toString()).contains("properties"))) {
 								stream.forEach(path -> {
 									try {
 										Files.delete(path);

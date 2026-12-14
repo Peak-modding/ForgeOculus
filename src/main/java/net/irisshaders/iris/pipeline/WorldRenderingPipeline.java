@@ -1,6 +1,7 @@
 package net.irisshaders.iris.pipeline;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.compat.embeddium.impl.oculus.EmbeddiumPrograms;
 import net.irisshaders.iris.features.FeatureFlags;
 import net.irisshaders.iris.gl.texture.TextureType;
@@ -10,7 +11,6 @@ import net.irisshaders.iris.shaderpack.properties.CloudSetting;
 import net.irisshaders.iris.shaderpack.properties.ParticleRenderingSettings;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 import net.irisshaders.iris.uniforms.FrameUpdateNotifier;
-import net.irisshaders.iris.targets.RenderTargetStateListener;
 import net.minecraft.client.Camera;
 
 import java.util.List;
@@ -28,8 +28,6 @@ public interface WorldRenderingPipeline {
 	Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> getTextureMap();
 
 	WorldRenderingPhase getPhase();
-
-	RenderTargetStateListener getRenderTargetStateListener();
 
 	void setPhase(WorldRenderingPhase phase);
 
@@ -90,6 +88,8 @@ public interface WorldRenderingPipeline {
 	boolean hasFeature(FeatureFlags flags);
 
 	float getSunPathRotation();
+
+	DHCompat getDHCompat();
 
 	void setIsMainBound(boolean mainBound);
 }

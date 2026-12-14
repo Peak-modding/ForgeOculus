@@ -1,39 +1,34 @@
 package net.irisshaders.iris.mixin;
 
-import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.shaderpack.materialmap.BlockMaterialMapping;
 import net.irisshaders.iris.shaderpack.materialmap.BlockRenderType;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.ChunkRenderTypeSet;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.Map;
-
 @Mixin(ItemBlockRenderTypes.class)
 public class MixinItemBlockRenderTypes {
 	@Unique
-	private static final ChunkRenderTypeSet[] LAYER_SET;
+	private static final RenderType[] LAYER_SET_VANILLA;
 
 	static {
-		LAYER_SET = new ChunkRenderTypeSet[BlockRenderType.values().length];
+		LAYER_SET_VANILLA = new RenderType[BlockRenderType.values().length];
 		for (int i = 0; i < BlockRenderType.values().length; i++) {
-			LAYER_SET[i] = ChunkRenderTypeSet.of(BlockMaterialMapping.convertBlockToRenderType(BlockRenderType.values()[i]));
+			LAYER_SET_VANILLA[i] = BlockMaterialMapping.convertBlockToRenderType(BlockRenderType.values()[i]);
 		}
 	}
 
-//	@Inject(method = "getRenderLayers", at = @At("HEAD"), cancellable = true)
-	private static void iris$setCustomRenderType(BlockState arg, CallbackInfoReturnable<ChunkRenderTypeSet> cir) {
+	@Inject(method = "getChunkRenderType", at = @At("HEAD"), cancellable = true)
+	private static void iris$setCustomRenderType(BlockState arg, CallbackInfoReturnable<RenderType> cir) {
 		BlockRenderType type = WorldRenderingSettings.INSTANCE.getBlockTypeIds().get(arg.getBlock());
 		if (type != null) {
-			cir.setReturnValue(LAYER_SET[type.ordinal()]);
+			cir.setReturnValue(LAYER_SET_VANILLA[type.ordinal()]);
 		}
 	}
 }

@@ -21,8 +21,8 @@ import net.irisshaders.iris.gl.program.ProgramUniforms;
 import net.irisshaders.iris.gl.sampler.SamplerHolder;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.gl.uniform.DynamicLocationalUniformHolder;
-import net.irisshaders.iris.mixin.accessor.ProgramAccessor;
-import net.irisshaders.iris.mixin.accessor.ShaderInstanceAccessor;
+import net.irisshaders.iris.mixin.ProgramAccessor;
+import net.irisshaders.iris.mixin.ShaderInstanceAccessor;
 import net.irisshaders.iris.mixinterface.ShaderInstanceInterface;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.samplers.IrisSamplers;
@@ -42,6 +42,7 @@ import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengl.KHRDebug;
 
 import java.io.IOException;
+import java.lang.invoke.MethodHandle;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -112,8 +113,17 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 	}
 
 	private void setupDebugNames(String name) {
-		GLDebug.nameObject(KHRDebug.GL_SHADER, ((ProgramAccessor)this.getVertexProgram()).getId(), name + "_vertex.vsh");
-		GLDebug.nameObject(KHRDebug.GL_SHADER, ((ProgramAccessor)this.getFragmentProgram()).getId(), name + "_fragment.fsh");
+		GLDebug.nameObject(
+				KHRDebug.GL_SHADER,
+				((ProgramAccessor) (Object) this.getVertexProgram()).iris$invokeGetId(),
+				name + "_vertex.vsh"
+		);
+
+		GLDebug.nameObject(
+				KHRDebug.GL_SHADER,
+				((ProgramAccessor) (Object) this.getFragmentProgram()).iris$invokeGetId(),
+				name + "_fragment.fsh"
+		);
 		GLDebug.nameObject(KHRDebug.GL_PROGRAM, this.getId(), name);
 	}
 
@@ -145,7 +155,7 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 	private void setupTextures() {
 		if (intensitySwizzle) {
 			IrisRenderSystem.texParameteriv(RenderSystem.getShaderTexture(0), TextureType.TEXTURE_2D.getGlType(),
-					ARBTextureSwizzle.GL_TEXTURE_SWIZZLE_RGBA, new int[]{GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED});
+				ARBTextureSwizzle.GL_TEXTURE_SWIZZLE_RGBA, new int[]{GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED});
 		}
 
 		IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.ALBEDO_TEXTURE_UNIT, RenderSystem.getShaderTexture(0));
@@ -178,8 +188,9 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 		uploadIfNotNull(modelViewInverse);
 		uploadIfNotNull(normalMatrix);
 
-		// Use the accessor to reach the private 'uniforms' list in ShaderInstance
-		((ShaderInstanceAccessor) this).getUniforms().forEach(this::uploadIfNotNull);
+		((ShaderInstanceAccessor) (Object) this)
+				.iris$getUniforms()
+				.forEach(this::uploadIfNotNull);
 
 		samplers.update();
 		uniforms.update();
@@ -248,19 +259,24 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 		createTessEvalShader(factory, name);
 	}
 
+	@Override
+	public void setShouldSkip(MethodHandle s) {
+
+	}
+
 	private void createGeometryShader(ResourceProvider factory, String name) {
 		createShader(factory, name, "_geometry.gsh", IrisProgramTypes.GEOMETRY,
-				program -> this.geometry = program);
+			program -> this.geometry = program);
 	}
 
 	private void createTessControlShader(ResourceProvider factory, String name) {
 		createShader(factory, name, "_tessControl.tcs", IrisProgramTypes.TESS_CONTROL,
-				program -> this.tessControl = program);
+			program -> this.tessControl = program);
 	}
 
 	private void createTessEvalShader(ResourceProvider factory, String name) {
 		createShader(factory, name, "_tessEval.tes", IrisProgramTypes.TESS_EVAL,
-				program -> this.tessEval = program);
+			program -> this.tessEval = program);
 	}
 
 	private void createShader(ResourceProvider factory, String name, String suffix,
@@ -268,14 +284,18 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 		factory.getResource(ResourceLocation.fromNamespaceAndPath("minecraft", name + suffix)).ifPresent(resource -> {
 			try {
 				Program program = Program.compileShader(type, name, resource.open(), resource.sourcePackId(),
-						new GlslPreprocessor() {
-							@Nullable
-							@Override
-							public String applyImport(boolean bl, String string) {
-								return null;
-							}
-						});
-				GLDebug.nameObject(KHRDebug.GL_SHADER, ((ProgramAccessor) program).getId(), name + suffix);
+					new GlslPreprocessor() {
+						@Nullable
+						@Override
+						public String applyImport(boolean bl, String string) {
+							return null;
+						}
+					});
+				GLDebug.nameObject(
+						KHRDebug.GL_SHADER,
+						((ProgramAccessor) (Object) program).iris$invokeGetId(),
+						name + suffix
+				);
 				programSetter.accept(program);
 			} catch (IOException e) {
 				Iris.logger.error("Failed to create shader program", e);

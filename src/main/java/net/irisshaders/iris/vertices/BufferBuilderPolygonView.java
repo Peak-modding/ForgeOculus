@@ -3,8 +3,6 @@ package net.irisshaders.iris.vertices;
 import net.irisshaders.iris.vertices.views.QuadView;
 import org.lwjgl.system.MemoryUtil;
 
-import java.nio.ByteBuffer;
-
 public class BufferBuilderPolygonView implements QuadView {
 	private long[] writeOffsets;
 	private long pointer;

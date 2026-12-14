@@ -10,23 +10,22 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(GameRenderer.class)
 public interface GameRendererAccessor {
-	// We set remap = true (default) to ensure Forge finds the obfuscated field
-	@Accessor("blurEffect")
+	@Accessor
 	PostChain getBlurEffect();
 
-	@Accessor("renderHand")
+	@Accessor
 	boolean getRenderHand();
 
-	@Accessor("panoramicMode")
+	@Accessor
 	boolean getPanoramicMode();
 
-	@Invoker("bobView")
+	@Invoker
 	void invokeBobView(PoseStack poseStack, float tickDelta);
 
-	@Invoker("bobHurt")
+	@Invoker
 	void invokeBobHurt(PoseStack poseStack, float tickDelta);
 
-	@Invoker("getFov")
+	@Invoker
 	double invokeGetFov(Camera camera, float tickDelta, boolean b);
 
 	@Invoker("shouldRenderBlockOutline")

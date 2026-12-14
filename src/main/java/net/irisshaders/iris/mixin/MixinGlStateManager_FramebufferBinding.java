@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlConst;
 import com.mojang.blaze3d.platform.GlStateManager;
 import org.lwjgl.opengl.GL30C;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -12,10 +13,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * A simple optimization to avoid redundant glBindFramebuffer calls, works in principle the same as things like
  * glBindTexture in GlStateManager.
  */
-@Mixin(value = GlStateManager.class, remap = false)
+@Mixin(GlStateManager.class)
 public class MixinGlStateManager_FramebufferBinding {
+	@Unique
 	private static int iris$drawFramebuffer = 0;
+	@Unique
 	private static int iris$readFramebuffer = 0;
+	@Unique
 	private static int iris$program = 0;
 
 	@Inject(method = "_glBindFramebuffer(II)V", at = @At("HEAD"), cancellable = true, remap = false)
@@ -46,11 +50,11 @@ public class MixinGlStateManager_FramebufferBinding {
 
 	@Inject(method = "_glUseProgram", at = @At("HEAD"), cancellable = true, remap = false)
 	private static void iris$avoidRedundantBind2(int pInt0, CallbackInfo ci) {
-		if (iris$program == pInt0) {
+		if (iris$program == 0 && pInt0 == 0) {
 			ci.cancel();
-		} else {
-			iris$program = pInt0;
 		}
+
+		iris$program = pInt0;
 	}
 
 	@Inject(method = "_glDeleteFramebuffers(I)V", at = @At("HEAD"), remap = false)

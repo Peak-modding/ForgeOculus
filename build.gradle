@@ -2,45 +2,37 @@ plugins {
     id 'eclipse'
     id 'idea'
     id 'maven-publish'
-    id 'application'
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
     id 'org.parchmentmc.librarian.forgegradle' version '1.+'
-    id 'org.spongepowered.mixin' version '0.7.+'
     id 'com.gradleup.shadow' version '9.4.2'
-    id 'com.peak885.jarjar-alternative' version '1.2-BETA'
+    id 'org.spongepowered.mixin' version '0.7.+'
 }
 
-group = maven_group
 version = mod_version
+group = mod_group_id
 
 base {
-    archivesName = "${archives_base_name}-mc${minecraft_version}"
+    archivesName = "${mod_name}-Forge-${minecraft_version}"
 }
 
-java {
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
-}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-println "Java ${System.getProperty 'java.version'} | JVM ${System.getProperty 'java.vm.version'} | ${System.getProperty 'os.arch'}"
+jarJar.enable()
 
+println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
 minecraft {
-    mappings channel: mapping_channel, version: mapping_version
-    copyIdeResources = true
-    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+    mappings channel: mapping_channel, version: "${mapping_version}-${minecraft_version}"
 
+    accessTransformer = project.file('src/main/resources/META-INF/accesstransformer.cfg')
+
+    copyIdeResources = true
     runs {
         configureEach {
             workingDirectory project.file('run')
 
             property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'debug'
-            property 'mixin.env.remapRefMap', 'true'
 
-            mods {
-                "${mod_id}" {
-                    source sourceSets.main
-                }
-            }
+            property 'forge.logging.console.level', 'debug'
         }
 
         client {
@@ -49,77 +41,89 @@ minecraft {
 
         server {
             property 'forge.enabledGameTestNamespaces', mod_id
+            args '--nogui'
+        }
+
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+
+        data {
+            workingDirectory project.file('run-data')
+
+            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
         }
     }
 }
 
-sourceSets.main.resources.srcDir 'src/generated/resources'
-
-repositories {
-    mavenCentral()
-    flatDir { dirs 'libs' }
-    maven { url 'https://jitpack.io' }
-    maven { url 'https://cursemaven.com' }
-    maven { url 'https://api.modrinth.com/maven' }
-    maven { url 'https://maven.blamejared.com/' }
-    maven { url "https://maven.taumc.org/releases" }
-    maven { url "https://peaksuperior885.github.io/peaks_maven/files/" }
-}
-
 mixin {
-    add sourceSets.main, "mixins.oculus.refmap.json"
-    config "mixins.oculus.json"
+    add sourceSets.main, "iris.refmap.json"
+    config "mixins.iris.json"
 }
 
 configurations {
     bundle
-    implementation.extendsFrom bundle
+    compileOnly.extendsFrom bundle
+    runtimeOnly.extendsFrom bundle
+}
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+repositories {
+    mavenCentral()
+    maven { url "https://peaksuperior885.github.io/peaks_maven/files/" }
+    maven { url "https://maven.taumc.org/releases" }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Modrinth"
+                url = "https://api.modrinth.com/maven"
+            }
+        }
+        filter {
+            includeGroup "maven.modrinth"
+        }
+    }
 }
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
-    compileOnly "io.github.llamalad7:mixinextras-common:0.5.3"
-    annotationProcessor "io.github.llamalad7:mixinextras-common:0.5.3"
-    runtimeOnly "io.github.llamalad7:mixinextras-forge:0.5.3"
+    implementation 'org.embeddedt:beddium-1.21.1:1.0.11+mc1.21.1'
 
-    bundle "org.antlr:antlr4-runtime:4.13.1"
-    bundle files("libs/taumc-glsl.jar")
-    bundle files('libs/glsl-transformer-2.0.1.jar')
-    bundle 'org.anarres:jcpp:1.4.14'
-    bundle 'blue.endless:jankson:1.2.3'
+    bundle("org.taumc:glsl-transformation-lib:0.2.0-37.ga0069bf") {
+        exclude group: 'org.antlr', module: 'antlr4-runtime'
+    }
+    bundle ("org.antlr:antlr4-runtime:4.13.1") { transitive = false }
+    bundle ("org.anarres:jcpp:1.4.14") { transitive = false }
 
-    runtimeOnly files("libs/taumc-glsl.jar")
-    runtimeOnly files('libs/glsl-transformer-2.0.1.jar')
+    compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:0.5.5"))
+    implementation(jarJar("io.github.llamalad7:mixinextras-forge:0.5.5")) {
+        jarJar.ranged(it, "[0.5.5,)")
+    }
 
-    compileOnly fg.deobf(group: 'flatdir', name: 'Beddium', version: '1.0.10')
-    implementation fg.deobf("maven.modrinth:distanthorizonsapi:3.0.0")
-    bundle("org.apache.commons:commons-collections4:4.5.0")
-
-    jarjar("com.peak885.emberium.emberium:emberium:1.0.0") { transitive = false }
-
-    implementation 'com.github.zafarkhaja:java-semver:0.9.0'
-    implementation 'org.apache.ant:ant:1.10.14'
+    compileOnly "maven.modrinth:Xs0XTOVv:6.1.0"
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
-tasks.shadowJar {
-    dependsOn tasks.getByName("jarjar-alternative")
+tasks.named('shadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    dependsOn(tasks.named('jarJar'))
 
-    archiveClassifier.set('all')
+    archiveClassifier.set('') // or 'shaded'
     configurations = [project.configurations.bundle]
 
-    from(tasks.getByName("jarjar-alternative").outputs.files.singleFile) {
-        into 'META-INF/jarjar'
+    from(sourceSets.main.output)
+
+    from(tasks.named('jarJar').flatMap { it.archiveFile }.map { zipTree(it.asFile) }) {
+        include 'META-INF/jarjar/**'
     }
 
-    relocate 'org.anarres.cpp', "${maven_group}.bundle.jcpp"
-    relocate 'org.taumc.glsl', "${maven_group}.bundle.glsl"
-    relocate 'io.github.douira.glsl_transformer', "${maven_group}.bundle.glsl"
-    relocate 'org.antlr.v4', "${maven_group}.bundle.antlr"
-    relocate 'blue.endless', "${maven_group}.bundle.jankson"
-    relocate 'org.apache.commons.collections4', "${maven_group}.bundle.apache.commons.collections4"
+    relocate 'org.anarres.cpp', "${mod_group_id}.bundle.jcpp"
+    relocate 'org.taumc.glsl', "${mod_group_id}.bundle.glsl"
+    relocate 'org.antlr.v4', "${mod_group_id}.bundle.antlr"
+    relocate 'blue.endless', "${mod_group_id}.bundle.jankson"
+    relocate 'org.apache.commons.collections4', "${mod_group_id}.bundle.apache.commons.collections4"
 
     dependencies {
         exclude(dependency('org.jetbrains.kotlin:.*'))
@@ -141,62 +145,95 @@ tasks.shadowJar {
     exclude 'org/jspecify/**'
     exclude 'org/mozilla/**'
     exclude 'org/intellij/**'
+    exclude 'com/ibm/**'
+    exclude 'com/github/zafarhaja/**'
+    exclude 'net/jcip/**'
 }
 
-application {
-    mainClass = 'net.irisshaders.iris.LaunchWarn'
+tasks.named('build') {
+    dependsOn(tasks.named('shadowJar'))
 }
 
-jar{
-    manifest {
-        attributes([
-                'MixinConfigs': 'mixins.oculus.json,mixins.oculus.vertexformat.json,mixins.oculus.bettermipmaps.json,mixins.oculus.fixes.maxfpscrash.json,oculus-batched-entity-rendering.mixins.json,mixins.oculus.compat.embeddium.json',
-                'Main-Class': application.mainClass
-        ])
-    }
+tasks.named('jarJar') {
+    archiveClassifier.set('jarjar')
 }
 
 tasks.build.dependsOn shadowJar
 
 tasks.named('processResources', ProcessResources).configure {
-    def props = [
-            minecraft_version       : minecraft_version,
-            minecraft_version_range : minecraft_version_range,
-            forge_version           : forge_version,
-            forge_version_range     : forge_version_range,
-            loader_version_range    : loader_version_range,
-            mod_id                  : mod_id,
-            mod_name                : mod_name,
-            mod_license             : mod_license,
-            mod_version             : mod_version,
-            mod_authors             : mod_authors,
-            mod_description         : mod_description,
+    var replaceProperties = [
+            minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+            forge_version: forge_version, forge_version_range: forge_version_range,
+            loader_version_range: loader_version_range,
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_authors: mod_authors, mod_description: mod_description,
     ]
-    inputs.properties props
+    inputs.properties replaceProperties
+
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
-        expand props
+        expand replaceProperties + [project: project]
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    archiveClassifier.set('slim')
+    manifest {
+        attributes([
+                'Specification-Title'     : mod_id,
+                'Specification-Vendor'    : mod_authors,
+                'Specification-Version'   : '1',
+                'Implementation-Title'    : project.name,
+                'Implementation-Version'  : project.jar.archiveVersion,
+                'Implementation-Vendor'   : mod_authors,
+                'MixinConfigs'            : [
+                        'iris-batched-entity-rendering.mixins.json',
+                        'mixins.iris.bettermipmaps.json',
+                        'mixins.iris.compat.dh.json',
+                        'mixins.iris.compat.embeddium.json',
+                        'mixins.iris.fantastic.json',
+                        'mixins.iris.fixes.maxfpscrash.json',
+                        'mixins.iris.forge.json',
+                        'mixins.iris.integrationtest.json',
+                        'mixins.iris.json',
+                        'mixins.iris.vertexformat.json'
+                ].join(',')
+        ])
     }
 }
 
 publishing {
     publications {
         mavenJava(MavenPublication) {
-            from components.shadow
-
             groupId = project.group
-            artifactId = base.archivesName.get()
+            artifactId = "forgeoculus-forge-${minecraft_version}"
             version = project.version
+
+            artifact(tasks.named('shadowJar')) {
+                builtBy tasks.named('shadowJar')
+            }
         }
     }
 
     repositories {
         maven {
-            name = "githubPages"
-            url = uri("${buildDir}/repo")
+            name = "PeakMaven"
+            url = layout.projectDirectory.dir("peaks_maven")
         }
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
+    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+}
+
+idea.module { downloadJavadoc = downloadSources = true }
+
+eclipse {
+    synchronizationTasks 'genEclipseRuns'
+}
+
+sourceSets.each {
+    def dir = layout.buildDirectory.dir("sourcesSets/$it.name")
+    it.output.resourcesDir = dir
+    it.java.destinationDirectory = dir
 }

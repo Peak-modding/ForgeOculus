@@ -21,7 +21,7 @@ import java.util.SortedSet;
 
 @Mixin(LevelRenderer.class)
 public interface LevelRendererAccessor {
-	@Accessor(value = "entityRenderDispatcher", remap = false)
+	@Accessor("entityRenderDispatcher")
 	EntityRenderDispatcher getEntityRenderDispatcher();
 
 	@Invoker("renderSectionLayer")
@@ -33,23 +33,24 @@ public interface LevelRendererAccessor {
 	@Invoker("renderEntity")
 	void invokeRenderEntity(Entity entity, double cameraX, double cameraY, double cameraZ, float tickDelta, PoseStack poseStack, MultiBufferSource bufferSource);
 
-	@Accessor(value = "level", remap = false)
+	@Accessor("level")
 	ClientLevel getLevel();
 
-	@Accessor(value = "renderBuffers", remap = false)
+	@Accessor("renderBuffers")
 	RenderBuffers getRenderBuffers();
 
-	@Accessor(value = "renderBuffers", remap = false)
+	@Accessor("renderBuffers")
 	void setRenderBuffers(RenderBuffers buffers);
 
-	@Accessor(value = "generateClouds", remap = false)
+	@Accessor("generateClouds")
 	boolean shouldRegenerateClouds();
 
-	@Accessor(value = "generateClouds", remap = false)
+	@Accessor("generateClouds")
 	void setShouldRegenerateClouds(boolean shouldRegenerate);
 
 	@Invoker
 	boolean invokeDoesMobEffectBlockSky(Camera mainCamera);
 
-	@Accessor(remap = false)	Long2ObjectMap<SortedSet<BlockDestructionProgress>> getDestructionProgress();
+	@Accessor
+	Long2ObjectMap<SortedSet<BlockDestructionProgress>> getDestructionProgress();
 }

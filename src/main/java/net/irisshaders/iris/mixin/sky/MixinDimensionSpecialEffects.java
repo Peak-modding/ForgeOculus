@@ -1,10 +1,8 @@
 package net.irisshaders.iris.mixin.sky;
 
+import net.irisshaders.iris.mixin.LevelRendererAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,13 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(DimensionSpecialEffects.class)
 public class MixinDimensionSpecialEffects {
-	@Inject(method = "getSunriseColor", at = @At("HEAD"), cancellable = true, remap = false)
+	@Inject(method = "getSunriseColor", at = @At("HEAD"), cancellable = true)
 	private void iris$getSunriseColor(float timeOfDay, float partialTicks, CallbackInfoReturnable<float[]> cir) {
-		Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
-		boolean hasBlindness = cameraEntity instanceof LivingEntity
-			&& ((LivingEntity) cameraEntity).hasEffect(MobEffects.BLINDNESS);
+		boolean blockSky = ((LevelRendererAccessor) Minecraft.getInstance().levelRenderer).invokeDoesMobEffectBlockSky(Minecraft.getInstance().gameRenderer.getMainCamera());
 
-		if (hasBlindness) {
+		if (blockSky) {
 			cir.setReturnValue(null);
 		}
 

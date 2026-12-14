@@ -47,15 +47,21 @@ public class TranslucencyRenderOrderManager implements RenderOrderManager {
 		return false;
 	}
 
+	public boolean isInGroup() {
+		return false;
+	}
+
+	public int getGroupId() {
+		return 0;
+	}
+
 	public void endGroup() {
 		// no-op
 	}
 
 	@Override
 	public void reset() {
-		renderTypes.forEach((type, set) -> {
-			set.clear();
-		});
+		renderTypes.forEach((type, set) -> set.clear());
 	}
 
 	@Override

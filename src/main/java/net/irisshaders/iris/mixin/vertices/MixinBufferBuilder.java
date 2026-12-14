@@ -7,14 +7,22 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.irisshaders.iris.Iris;
-import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
-import net.irisshaders.iris.vertices.*;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import net.irisshaders.iris.vertices.BlockSensitiveBufferBuilder;
+import net.irisshaders.iris.vertices.BufferBuilderPolygonView;
+import net.irisshaders.iris.vertices.ExtendedDataHelper;
+import net.irisshaders.iris.vertices.ImmediateState;
+import net.irisshaders.iris.vertices.IrisVertexFormats;
+import net.irisshaders.iris.vertices.MojangBufferAccessor;
+import net.irisshaders.iris.vertices.NormI8;
+import net.irisshaders.iris.vertices.NormalHelper;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryUtil;
-import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.Dynamic;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -22,33 +30,39 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 /**
  * Dynamically and transparently extends the vanilla vertex formats with additional data
  */
-@Mixin(BufferBuilder.class) // TODO OCULUS: ???
-public abstract class MixinBufferBuilder  implements VertexConsumer,BlockSensitiveBufferBuilder {
+@Mixin(BufferBuilder.class)
+public abstract class MixinBufferBuilder implements VertexConsumer, BlockSensitiveBufferBuilder {
 	@Unique
 	private final BufferBuilderPolygonView polygon = new BufferBuilderPolygonView();
 	@Unique
 	private final Vector3f normal = new Vector3f();
 	@Unique
 	private final long[] vertexOffsets = new long[4];
-	@Shadow(remap = false)	private int elementsToFill;
+	@Shadow
+	private int elementsToFill;
 	@Unique
 	private boolean skipEndVertexOnce;
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private VertexFormat.Mode mode;
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private VertexFormat format;
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private int[] offsetsByElement;
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private boolean fastFormat;
-	@Shadow(remap = false)	private long vertexPointer;
-	@Shadow(remap = false)	private int vertices;
+	@Shadow
+	private long vertexPointer;
+	@Shadow
+	private int vertices;
 	@Unique
 	private boolean extending;
 	@Unique
@@ -65,14 +79,17 @@ public abstract class MixinBufferBuilder  implements VertexConsumer,BlockSensiti
 	private int currentLocalPosY;
 	@Unique
 	private int currentLocalPosZ;
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	private ByteBufferBuilder buffer;
 
-	@Shadow(remap = false)	public abstract VertexConsumer setNormal(float f, float g, float h);
+	@Shadow
+	public abstract VertexConsumer setNormal(float f, float g, float h);
 
-	@Shadow(remap = false)	protected abstract long beginElement(VertexFormatElement vertexFormatElement);
+	@Shadow
+	protected abstract long beginElement(VertexFormatElement vertexFormatElement);
 
-	@ModifyVariable(method = "<init>", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/VertexFormatElement;POSITION:Lcom/mojang/blaze3d/vertex/VertexFormatElement;", ordinal = 0), argsOnly = true, remap = false)
+	@ModifyVariable(method = "<init>", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/VertexFormatElement;POSITION:Lcom/mojang/blaze3d/vertex/VertexFormatElement;", ordinal = 0), argsOnly = true)
 	private VertexFormat iris$extendFormat(VertexFormat format) {
 		boolean iris$isTerrain = false;
 		injectNormalAndUV1 = false;
@@ -101,12 +118,12 @@ public abstract class MixinBufferBuilder  implements VertexConsumer,BlockSensiti
 		return format;
 	}
 
-	@Redirect(method = "addVertex(FFFIFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fastFormat:Z"), remap = false)
+	@Redirect(method = "addVertex(FFFIFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fastFormat:Z"))
 	private boolean fastFormat(BufferBuilder instance) {
 		return this.fastFormat && !extending;
 	}
 
-	@Inject(method = "addVertex(FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;", at = @At("RETURN"), remap = false)
+	@Inject(method = "addVertex(FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;", at = @At("RETURN"))
 	private void injectMidBlock(float x, float y, float z, CallbackInfoReturnable<VertexConsumer> cir) {
 		if ((this.elementsToFill & IrisVertexFormats.MID_BLOCK_ELEMENT.mask()) != 0) {
 			long midBlockOffset = this.beginElement(IrisVertexFormats.MID_BLOCK_ELEMENT);
@@ -135,7 +152,7 @@ public abstract class MixinBufferBuilder  implements VertexConsumer,BlockSensiti
 		skipEndVertexOnce = true;
 	}
 
-	@Inject(method = "endLastVertex", at = @At("HEAD"), remap = false)
+	@Inject(method = "endLastVertex", at = @At("HEAD"))
 	private void iris$beforeNext(CallbackInfo ci) {
 		if (this.vertices == 0 || !extending) {
 			return;
@@ -167,25 +184,44 @@ public abstract class MixinBufferBuilder  implements VertexConsumer,BlockSensiti
 		}
 	}
 
-	@Override
-	public void beginBlock(int block, byte renderType, byte blockEmission, int localPosX, int localPosY, int localPosZ) {
-		this.currentBlock = block;
-		this.currentRenderType = renderType;
-		this.currentLocalPosX = localPosX;
-		this.currentLocalPosY = localPosY;
-		this.currentLocalPosZ = localPosZ;
-	}
+    @Unique
+    private int lastBlock = -1;
 
-	@Override
-	public void endBlock() {
-		this.currentBlock = -1;
-		this.currentRenderType = -1;
-		this.currentLocalPosX = 0;
-		this.currentLocalPosY = 0;
-		this.currentLocalPosZ = 0;
-	}
+    @Override
+    public void beginBlock(int block, byte renderType, byte blockEmission, int localPosX, int localPosY, int localPosZ) {
+        currentBlock = block;
+        currentRenderType = renderType;
+        currentLocalPosX = localPosX;
+        currentLocalPosY = localPosY;
+        currentLocalPosZ = localPosZ;
+    }
 
-	@Unique
+    @Override
+    public void overrideBlock(int block) {
+        lastBlock = currentBlock;
+        currentBlock = block;
+    }
+
+    @Override
+    public void restoreBlock() {
+        if (lastBlock != -1) {
+            currentBlock = lastBlock;
+            lastBlock = -1;
+        }
+    }
+
+    @Override
+    public void endBlock() {
+        currentBlock = -1;
+        currentRenderType = -1;
+    }
+
+    @Override
+    public void ignoreMidBlock(boolean b) {
+
+    }
+
+    @Unique
 	private void fillExtendedData(int vertexAmount) {
 		iris$vertexCount = 0;
 

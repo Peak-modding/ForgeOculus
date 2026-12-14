@@ -6,6 +6,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(SpriteContents.class)
 public interface SpriteContentsAccessor {
-	@Accessor(value = "animatedTexture", remap = false)
+	@Accessor("animatedTexture")
 	SpriteContents.AnimatedTexture getAnimatedTexture();
 }

@@ -18,6 +18,7 @@ public enum FeatureFlags {
 	ENTITY_TRANSLUCENT(() -> true, () -> true),
 	REVERSED_CULLING(() -> true, () -> true),
 	BLOCK_EMISSION_ATTRIBUTE(() -> true, () -> true),
+	CAN_DISABLE_WEATHER(() -> true, () -> true),
 	SSBO(() -> true, IrisRenderSystem::supportsSSBO),
 	UNKNOWN(() -> false, () -> false);
 
@@ -59,6 +60,11 @@ public enum FeatureFlags {
 	}
 
 	public static FeatureFlags getValue(String value) {
+		if (value.equalsIgnoreCase("TESSELATION_SHADERS")) {
+			// fix the sins of the past
+			value = "TESSELLATION_SHADERS";
+		}
+
 		try {
 			return FeatureFlags.valueOf(value.toUpperCase(Locale.US));
 		} catch (IllegalArgumentException e) {

@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.Shadow;
 @Mixin(Program.Type.class)
 public class MixinProgramType {
 	@SuppressWarnings("target")
-	@Shadow(remap = false)	@Final
+	@Shadow
+	@Final
 	@Mutable
 	private static Program.Type[] $VALUES;
 

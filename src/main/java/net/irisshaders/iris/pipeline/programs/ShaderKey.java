@@ -130,12 +130,12 @@ public enum ShaderKey {
 
 	public boolean isShadow() {
 		return this.getProgram() == ProgramId.Shadow
-				|| this.getProgram() == ProgramId.ShadowCutout
-				|| this.getProgram() == ProgramId.ShadowWater
-				|| this.getProgram() == ProgramId.ShadowSolid
-				|| this.getProgram() == ProgramId.ShadowEntities
-				|| this.getProgram() == ProgramId.ShadowLightning
-				|| this.getProgram() == ProgramId.ShadowBlock;
+			|| this.getProgram() == ProgramId.ShadowCutout
+			|| this.getProgram() == ProgramId.ShadowWater
+			|| this.getProgram() == ProgramId.ShadowSolid
+			|| this.getProgram() == ProgramId.ShadowEntities
+			|| this.getProgram() == ProgramId.ShadowLightning
+			|| this.getProgram() == ProgramId.ShadowBlock;
 	}
 
 	public boolean hasDiffuseLighting() {

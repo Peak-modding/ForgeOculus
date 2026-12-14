@@ -3,7 +3,6 @@ package net.irisshaders.iris.mixin;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gui.option.IrisVideoSettings;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
-import net.minecraftforge.fml.loading.LoadingModList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -61,7 +60,7 @@ public abstract class MixinDebugScreenOverlay {
 		return ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage().getUsed();
 	}
 
-	@Inject(method = "getSystemInformation", at = @At("RETURN"), remap = false)
+	@Inject(method = "getSystemInformation", at = @At("RETURN"))
 	private void iris$appendShaderPackText(CallbackInfoReturnable<List<String>> cir) {
 		List<String> messages = cir.getReturnValue();
 
@@ -71,9 +70,7 @@ public abstract class MixinDebugScreenOverlay {
 
 		if (Iris.getIrisConfig().areShadersEnabled()) {
 			messages.add("[" + Iris.MODNAME + "] Shaderpack: " + Iris.getCurrentPackName() + (Iris.isFallback() ? " (fallback)" : ""));
-			Iris.getCurrentPack().ifPresent(pack -> {
-				messages.add("[" + Iris.MODNAME + "] " + pack.getProfileInfo());
-			});
+			Iris.getCurrentPack().ifPresent(pack -> messages.add("[" + Iris.MODNAME + "] " + pack.getProfileInfo()));
 			messages.add("[" + Iris.MODNAME + "] Color space: " + IrisVideoSettings.colorSpace.name());
 		} else {
 			messages.add("[" + Iris.MODNAME + "] Shaders are disabled");
@@ -86,13 +83,13 @@ public abstract class MixinDebugScreenOverlay {
 		//}
 	}
 
-	@Inject(method = "getGameInformation", at = @At("RETURN"), remap = false)
+	@Inject(method = "getGameInformation", at = @At("RETURN"))
 	private void iris$appendShadowDebugText(CallbackInfoReturnable<List<String>> cir) {
 		List<String> messages = cir.getReturnValue();
 
 		//if (!Iris.isSodiumInstalled() && Iris.getCurrentPack().isPresent()) {
-		//	messages.add(1, ChatFormatting.YELLOW + "[" + Iris.MODNAME + "] Rubidium isn't installed; you will have poor performance.");
-		//	messages.add(2, ChatFormatting.YELLOW + "[" + Iris.MODNAME + "] Install Rubidium if you want to run benchmarks or get higher FPS!");
+		//	messages.add(1, ChatFormatting.YELLOW + "[" + Iris.MODNAME + "] Sodium isn't installed; you will have poor performance.");
+		//	messages.add(2, ChatFormatting.YELLOW + "[" + Iris.MODNAME + "] Install Sodium if you want to run benchmarks or get higher FPS!");
 		//}
 
 		Iris.getPipelineManager().getPipeline().ifPresent(pipeline -> pipeline.addDebugText(messages));

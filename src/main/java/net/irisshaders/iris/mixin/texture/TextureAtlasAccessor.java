@@ -11,10 +11,10 @@ import java.util.Map;
 
 @Mixin(TextureAtlas.class)
 public interface TextureAtlasAccessor {
-	@Accessor(value = "texturesByName", remap = false)
+	@Accessor("texturesByName")
 	Map<ResourceLocation, TextureAtlasSprite> getTexturesByName();
 
-	@Accessor(value = "mipLevel", remap = false)
+	@Accessor("mipLevel")
 	int getMipLevel();
 
 	@Invoker("getWidth")
